@@ -1,11 +1,21 @@
 // 화면 쪽에서 PSD 워커를 다루는 얇은 래퍼
 import type { PlanImage, PsdSummary, Tile } from '../../../shared/types';
 import type { CutResult, WorkerIn, WorkerOut } from './protocol';
+import type { PsdErrorWhere } from './readError';
 
 export interface OpenedPsd {
   summary: PsdSummary;
   composite: ImageBitmap;
   notext: ImageBitmap;
+}
+
+/** PSD 열기 실패 — 어느 레이어를 읽다 멈췄는지 함께 (readError.ts 가 안내로 바꾼다) */
+export class PsdOpenError extends Error {
+  where?: PsdErrorWhere;
+  constructor(message: string, where?: PsdErrorWhere) {
+    super(message);
+    this.where = where;
+  }
 }
 
 type Pending = { resolve: (m: WorkerOut) => void; reject: (e: Error) => void };
@@ -32,7 +42,7 @@ export class PsdWorker {
           this.pending.get(m.reqId)!.reject(new Error(m.message));
           this.pending.delete(m.reqId);
         } else {
-          this.openCb?.reject(new Error(m.message));
+          this.openCb?.reject(new PsdOpenError(m.message, m.where));
           this.openCb = null;
         }
       } else if ('reqId' in m) {

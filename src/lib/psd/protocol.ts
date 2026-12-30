@@ -1,4 +1,5 @@
 import type { PlanImage, PsdSummary, Tile } from '../../../shared/types';
+import type { PsdErrorWhere } from './readError';
 
 export interface CutResult {
   file: string;
@@ -21,4 +22,4 @@ export type WorkerOut =
   | { type: 'layer'; reqId: number; id: number; bitmap: ImageBitmap | null; left: number; top: number }
   | { type: 'tiles'; reqId: number; tiles: Tile[] }
   | { type: 'cut'; reqId: number; results: CutResult[]; errors: string[] }
-  | { type: 'error'; message: string; reqId?: number };
+  | { type: 'error'; message: string; reqId?: number; where?: PsdErrorWhere };
