@@ -1,9 +1,9 @@
 // 에디터 미리보기 (TesterDialog 모달 — 결과 화면·저장된 결과·변환 이력에서 연다) — HTML 을 고도몰·오픈마켓 상세 에디터에 붙여넣고 저장했을 때의 모양을 미리 본다.
 // 저장 흉내·플랫폼 기준은 src/lib/editorSim.ts (규칙 7-2-1·7-3·7-4 근거). 실제 에디터가 아니므로 첫 등록은 사람이 확인한다
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Dialog } from 'radix-ui';
 import { X } from 'lucide-react';
-import { Button, StatusBadge, type StatusLevel, Notice, EmptyState } from '@its-mkt/its-ui';
+import { Button, StatusBadge, type StatusLevel, Notice, EmptyState, Modal } from '@its-mkt/its-ui';
+import ErrorHelpBox from './ErrorHelpBox';
 import { EDITORS, editorOf, godoWidthNote, isGif, previewDoc, simulate, type EditorId, type EditorProfile, type Evidence, type SimChange } from '../lib/editorSim';
 import { copySection } from '../lib/output';
 import { readLocal, writeLocal } from '../lib/util';
@@ -226,7 +226,7 @@ export default function TesterPanel({
           <div className="tester__from">
             <span className="tester__glabel">변환 이력</span>
             <TesterJobPicker search={findJobs} onPick={loadPick} busy={picking} value={source?.label} />
-            {pickError && <p className="msg msg--error" role="alert">{pickError}</p>}
+            {pickError && <ErrorHelpBox error={pickError} />}
           </div>
         )}
         <div className="tester__platforms">
@@ -243,7 +243,6 @@ export default function TesterPanel({
           {!godo && (
             <Select
               size="sm"
-              layered
               aria-label="오픈마켓 플랫폼"
               value={editorId}
               onChange={(id) => {
@@ -440,10 +439,10 @@ export default function TesterPanel({
         </div>
         {/* 불러온 결과의 판매처 묶음과 고른 에디터가 다르면 알린다 — 고도몰 결과(<style>·글꼴 블록)를 오픈마켓 에디터로 보면 CSS 가 글자로 쏟아지는 게 정상 흉내라 헷갈린다 */}
         {source && editorOf(source.editor).group !== p.group && (
-          <p className="tester__mismatch" role="note">
-            {/* its-ui Notice 는 warn 이면 role="alert" 라, 늘 떠 있는 안내는 같은 색의 문단(role="note")으로 둔다 */}
+          <Notice tone="warn" role="note" className="tester__mismatch">
+            {/* 늘 떠 있는 안내라 role="note" — 경고(alert)처럼 나올 때마다 읽히지 않게 */}
             불러온 결과는 <b>{editorOf(source.editor).group}</b>용인데 <b>{p.group}</b> 에디터({p.label})로 보고 있습니다. {p.group}에 올리려면 변환 이력의 「⋯ → 다른 판매처용으로 복제」로 {p.group}용 결과를 만들어 불러오세요.
-          </p>
+          </Notice>
         )}
         {sim ? (
           screen === 'pc' ? (
@@ -673,22 +672,10 @@ export function TesterDialog({
 }) {
   const start = src === 'blank' ? null : src;
   return (
-    <Dialog.Root open={!!src} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="its-modal-backdrop its-dialog-backdrop" />
-        <Dialog.Content
-          className="its-modal its-dialog its-dialog--wide"
-          aria-describedby={undefined}
-          // 첫 단추(닫기 ✕)에 초점이 가면 툴팁이 함께 떠서 — 창 자체에 초점 (Esc 는 그대로)
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            (e.currentTarget as HTMLElement).focus();
-          }}
-        >
-          <Dialog.Title className="sr-only">쇼핑몰 미리보기{start?.product ? ` · ${start.product}` : ''}</Dialog.Title>
-          {src && <TesterPanel start={start} current={current} findJobs={findJobs} onPick={onPick} onClose={onClose} />}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    // 창은 its-ui Modal size="full" (1.2.0~ Radix Dialog) — 닫기 ✕ 는 Modal 것을 쓰고 패널 안 닫기 단추는 뺀다(onClose 를 넘기지 않음).
+    // 창 이름(제목)은 패널 머리에 이미 보이므로 화면에서는 숨긴다 (.pf-tester > .its-modal-title)
+    <Modal open={!!src} onClose={onClose} size="full" className="pf-tester" title={`쇼핑몰 미리보기${start?.product ? ` · ${start.product}` : ''}`}>
+      {src && <TesterPanel start={start} current={current} findJobs={findJobs} onPick={onPick} />}
+    </Modal>
   );
 }

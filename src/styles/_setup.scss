@@ -237,7 +237,58 @@
   &__actions.actions { margin-top: $sp-4; } // main.scss .actions 보다 먼저 읽혀서 두 클래스로 이긴다
   // 만들기 버튼은 폼 폭에 맞춰 넓게 (가장 중요한 동작이 눈에 띄게, 칸들과 같은 폭). 옆의 「처음부터 다시」는 제 폭 그대로
   &__actions .btn--go { flex: 1 1 auto; }
+  // 파일 변경 — 만들기 버튼과 반반 (2026-12-30 사용자), 휴대폰에서도 한 줄
+  &__undo.its-btn { flex: 1 1 0; min-width: 0; height: 3rem; padding: 0 $sp-3; font-size: $fs-lg; }
+  &__actions:has(.setup__undo) {
+    flex-wrap: nowrap;
+    .btn--go { flex: 1 1 0; min-width: 0; padding: 0 $sp-3; }
+  }
   &__cost { margin: $sp-3 0 0; }
+}
+
+// 새 PSD 확인·설정 창 (DraftDialog) — 가운데만 스크롤하고 버튼 줄은 창 아래에 붙인다
+.its-modal.pf-dialog.draft {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-width: 44rem;
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  > .its-modal-title { margin: 0; padding: $sp-4 3.5rem $sp-3 $sp-5; }
+  @media (max-width: 480px) { > .its-modal-title { padding-left: $sp-4; } }
+}
+.draft__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 $sp-5;
+  .filecard { padding: 0 0 $sp-3; }
+  .setup--compact { margin-top: $sp-4; }
+  .setup__url { margin: 0; code { word-break: break-all; } }
+  // 접는 줄 둘은 왼쪽 정렬로 나란히 쌓는다
+  .setup__folds { border-top: 1px solid var(--line); padding-top: $sp-2; }
+  .more { margin-top: 0; > .sum { justify-content: flex-start; }
+    // 펼치면 제목 줄까지 옅은 바탕 하나로 묶어 어디까지인지 보이게 (2026-12-30 사용자)
+    &[data-state='open'] { margin: 0 (-$sp-2) $sp-3; padding: 0 $sp-2; background: color-mix(in srgb, var(--slate-3) 65%, var(--its-card)); > .sum { margin-bottom: 0; } } // 양옆으로 넓혀 화살표가 끝에 붙지 않게 (제목 자리는 그대로)
+    > .sum-body { padding: $sp-2 $sp-2 $sp-4; }
+  }
+  .form .jobinfo__pair { grid-template-columns: minmax(0, 1fr); } // 창에는 메모만 남아 한 줄을 다 쓴다
+  .facts div, .fonts li:not(.is-bad), .texts th { background: var(--its-card); }
+  .facts { margin: 0 0 $sp-4; }
+  .summary { grid-template-columns: minmax(0, 1fr); }
+  .setup__foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: $sp-3 (-$sp-5) 0;
+    padding: $sp-3 $sp-5 $sp-4;
+    background: var(--its-card);
+    border-top: 1px solid var(--line);
+  }
+  .setup__actions.actions { margin-top: 0; }
+  .setup__cost { margin-top: $sp-2; text-align: right; } // 비용이 드는 「마크업 만들기」 바로 위에
+  .blockers { margin: 0 0 $sp-3; }
+  @media (max-width: 480px) { padding-inline: $sp-4; .setup__foot { margin-inline: (-$sp-4); padding-inline: $sp-4; } }
 }
 
 // 채널 — 라디오 카드 3개

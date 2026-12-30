@@ -2,6 +2,7 @@
 // 숫자는 함수가 DB(pagefy_runs·settings)에서 모은다 (core/ops.ts). 로컬은 MOCK=1 일 때 예시 숫자
 import { useCallback, useEffect, useState } from 'react';
 import { Button, TextInput, StatusBadge } from '@its-mkt/its-ui';
+import ErrorHelpBox from './ErrorHelpBox';
 import { type AdminStats, BUDGET_WARN_RATIO, monthKST, nextMonth } from '../../shared/ops';
 import { fetchAdminStats, saveAdminSettings } from '../lib/api';
 import { when } from '../lib/time';
@@ -77,7 +78,7 @@ export default function AdminPanel({ onChanged }: { onChanged?: () => void }) {
         </div>
       </div>
 
-      {error && <p className="msg msg--error" role="alert">{error}</p>}
+      {error && <ErrorHelpBox error={error} title="관리 통계를 불러오지 못했습니다" retry="위의 「새로고침」을 누릅니다." />}
       {/* 아직 못 읽은 숫자 자리 — 실제 타일과 같은 칸·글자를 쓰고 글자만 감춘다 (스켈레톤, 2026-12-01) */}
       {!stats && !error && (
         <div className="admin__tiles" role="status" aria-label="관리 통계 불러오는 중">
@@ -157,7 +158,7 @@ export default function AdminPanel({ onChanged }: { onChanged?: () => void }) {
                 )}
                 <span className="hint">사용액이 상한의 {BUDGET_WARN_RATIO * 100}% 를 넘으면 모든 사용자 화면에 경고가 뜨고, 100% 가 되면 새 생성이 막힙니다.</span>
               </div>
-              {saveMsg && <p className="hint" role="status">{saveMsg}</p>}
+              {saveMsg && (saveMsg.startsWith('저장하지 못') ? <ErrorHelpBox error={saveMsg} /> : <p className="hint" role="status">{saveMsg}</p>)}
             </div>
           )}
 

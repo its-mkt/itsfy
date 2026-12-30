@@ -8,6 +8,7 @@ import { alphaMask, dilate, eraseIcons, guardHint, hybridBackground, patchRects,
 import { iconCandidates, iconPad, inlineIconCandidates } from './icons';
 import { encodeJpegUnder } from './jpeg444';
 import type { CutResult, WorkerIn, WorkerOut } from './protocol';
+import { whereOf } from './readTrace';
 
 // 워커에는 DOM 캔버스가 없으므로 OffscreenCanvas 로 대신한다 (패턴·썸네일 등 일부 데이터가 캔버스를 씀)
 initializeCanvas(
@@ -272,6 +273,6 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
       post({ type: 'cut', reqId: msg.reqId, results, errors });
     }
   } catch (err) {
-    post({ type: 'error', message: err instanceof Error ? err.message : String(err), reqId: 'reqId' in msg ? msg.reqId : undefined });
+    post({ type: 'error', message: err instanceof Error ? err.message : String(err), reqId: 'reqId' in msg ? msg.reqId : undefined, where: whereOf(err) });
   }
 };

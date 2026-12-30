@@ -13,36 +13,44 @@ export const hasAssignee = (n: JobNote) => !!n.assignee?.trim();
 /**
  * 담당자는 필수 (2026-11-25 사용자 지시). 비어 있으면 data-attn — 만들기 설정이 펼쳐질 때 커서를 둔다 (모양은 다른 칸과 같음).
  * showError: 비운 채 「마크업 만들기」·「저장」을 누른 뒤 — 빨간 테두리 + 안내 (입력하면 바로 풀림)
+ * part: 확인·설정 창은 필수인 담당자만 먼저 보이고('who') 나머지는 접어 둔다('rest')
  */
-export default function JobInfoFields({ value: v, onChange, showError }: { value: JobNote; onChange: (v: JobNote) => void; showError?: boolean }) {
+export default function JobInfoFields({ value: v, onChange, showError, part }: { value: JobNote; onChange: (v: JobNote) => void; showError?: boolean; part?: 'who' | 'rest' }) {
   const whoEmpty = !hasAssignee(v);
   const bad = !!showError && whoEmpty;
+  const who = (
+    <label>
+      <span>담당자 <em className="req" title="필수 입력">*</em></span>
+      <TextInput
+        value={v.assignee ?? ''}
+        data-field="assignee"
+        data-attn={whoEmpty || undefined}
+        className={bad ? 'is-bad' : ''}
+        aria-invalid={bad || undefined}
+        aria-required="true"
+        onChange={(e) => onChange({ ...v, assignee: e.target.value })}
+        placeholder="예) 홍길동"
+      />
+      {bad && (
+        <small className="msg--error" role="alert">
+          담당자를 입력해 주세요.
+        </small>
+      )}
+    </label>
+  );
+  const memo = (
+    <label>
+      <span>메모 (선택)</span>
+      <TextInput value={v.memo ?? ''} maxLength={MEMO_MAX} onChange={(e) => onChange({ ...v, memo: e.target.value })} placeholder="예) 리뉴얼 시안 2차 / 쿠팡 폭 확인용" />
+    </label>
+  );
+  if (part === 'who') return who;
   return (
     <>
       {/* 담당자·메모는 가로로 나란히 (PC), 좁은 화면에서는 한 칸씩 — 체크박스는 아래 한 줄 */}
       <div className="jobinfo__pair">
-      <label>
-        <span>담당자 <em className="req" title="필수 입력">*</em></span>
-        <TextInput
-          value={v.assignee ?? ''}
-          data-field="assignee"
-          data-attn={whoEmpty || undefined}
-          className={bad ? 'is-bad' : ''}
-          aria-invalid={bad || undefined}
-          aria-required="true"
-          onChange={(e) => onChange({ ...v, assignee: e.target.value })}
-          placeholder="예) 홍길동"
-        />
-        {bad && (
-          <small className="msg--error" role="alert">
-            담당자를 입력해 주세요.
-          </small>
-        )}
-      </label>
-      <label>
-        <span>메모 (선택)</span>
-        <TextInput value={v.memo ?? ''} maxLength={MEMO_MAX} onChange={(e) => onChange({ ...v, memo: e.target.value })} placeholder="예) 리뉴얼 시안 2차 / 쿠팡 폭 확인용" />
-      </label>
+        {part !== 'rest' && who}
+        {memo}
       </div>
       {/* 쇼핑몰에 등록한 상품 페이지 — 넣으면 변환 내역에 「등록됨」 링크. 주소 모양이 아니면 빨간 테두리 (저장은 막지 않고 알림만) */}
       <label className="form__wide">

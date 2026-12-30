@@ -33,6 +33,7 @@ import { PRETENDARD_CSS_URL } from '../lib/fontLock';
 import { godoMaxWidth } from '../../shared/width';
 import { marketWidth } from '../../shared/markets';
 import { Button, Spinner } from '@its-mkt/its-ui';
+import ErrorHelpBox from './ErrorHelpBox';
 import { Fold } from './ui';
 import Elapsed from './Elapsed';
 
@@ -327,7 +328,7 @@ export default function ReviewPanel({ result, loaded, html, onDone, onBusy, onPl
           </p>
           {ai.s === 'error' && (
             <div className="review__ask">
-              <span className="review__err" role="alert">{ai.message}</span>
+              <ErrorHelpBox error={ai.message} title="정밀 검토를 하지 못했습니다" retry="「다시 시도」를 누릅니다." />
               <Button size="sm" onClick={() => runClaude()}>
                 <RotateCw className="btn__ico" />
                 다시 시도

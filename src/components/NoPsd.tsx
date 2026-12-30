@@ -4,9 +4,8 @@
 // 다시 만들기·수정 요청·이미지 다시 올리기·zip·위치 대조·재검증은 PSD 가 있어야 하므로 「PSD 열기/선택」로 작업 화면에서 연다
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheck, Download, Ellipsis, FileUp, FolderOpen, FolderSearch, X } from 'lucide-react';
-import { DropdownMenu } from 'radix-ui';
-import { Button, Spinner, StatusBadge } from '@its-mkt/its-ui';
-import { Tip } from './ui';
+import { Button, Spinner, StatusBadge, ActionMenu } from '@its-mkt/its-ui';
+import { Tip, TipWrap } from './ui';
 import type { Job } from '../lib/jobs';
 import { download } from '../lib/util';
 import { when } from '../lib/time';
@@ -137,32 +136,17 @@ export function NoPsdHead({ info, html, name }: { info: NoPsdInfo; html: string;
             </Button>
           </Tip>
         )}
-        <DropdownMenu.Root modal={false}>
-          <Tip content="더 보기 — HTML 파일 받기 · 공유 폴더에서 PSD 찾기">
-            <DropdownMenu.Trigger asChild>
-              <Button iconOnly icon={Ellipsis} aria-label="더 보기" />
-            </DropdownMenu.Trigger>
-          </Tip>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content className="its-action-menu-pop jobs__rowmenu" align="end" sideOffset={6} collisionPadding={8}>
-              <DropdownMenu.Item className="its-action-menu-item" disabled={!html} onSelect={() => download(new Blob([html], { type: 'text/html' }), `${name}.html`)}>
-                <span className="jobs__rowmenu-ico">
-                  <Download className="btn__ico" />
-                  HTML 파일 받기
-                </span>
-              </DropdownMenu.Item>
-              {shared.state !== 'checking' && (
-                <DropdownMenu.Item className="its-action-menu-item" onSelect={findOnShare}>
-                  <span className="jobs__rowmenu-ico">
-                    <FolderSearch className="btn__ico" />
-                    공유 폴더에서 PSD 다시 찾기
-                  </span>
-                  <small className="jobs__rowmenu-sub">사내망 · 크롬/엣지</small>
-                </DropdownMenu.Item>
-              )}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
+        {/* 더 보기 — its-ui ActionMenu (1.2.0~). 말풍선은 바깥 묶음(TipWrap)이 받는다 */}
+        <TipWrap side="left" content="더 보기 — HTML 파일 받기 · 공유 폴더에서 PSD 찾기">
+          <ActionMenu
+            aria-label="더 보기"
+            trigger={<Button iconOnly icon={Ellipsis} aria-label="더 보기" />}
+            items={[
+              { key: 'html', label: 'HTML 파일 받기', icon: Download, disabled: !html, onSelect: () => download(new Blob([html], { type: 'text/html' }), `${name}.html`) },
+              ...(shared.state !== 'checking' ? [{ key: 'share', label: '공유 폴더에서 PSD 다시 찾기', description: '사내망 · 크롬/엣지', icon: FolderSearch, onSelect: findOnShare }] : []),
+            ]}
+          />
+        </TipWrap>
         <Tip content="닫기">
           <Button iconOnly aria-label="결과 닫기" onClick={onClose}>
             <X className="btn__ico" />

@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { Tooltip } from 'radix-ui';
-import { Button, TextInput, Textarea, StatusBadge } from '@its-mkt/its-ui';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Button, TextInput, Textarea, StatusBadge, Tip as ItsTip } from '@its-mkt/its-ui';
 import { GODO_BOARDS, GODO_TARGET_LABEL, boardIdOk, boardLabel, defaultBoard, pickBoard, type Channel, type GodoChannel, type GodoTarget, type HealthInfo } from '../../shared/types';
 import { SLUG_BLOCK, readLocal, toSlug } from '../lib/util';
 import Select from './Select';
 import { MARKETS, normMarket, type Market } from '../../shared/markets';
 import JobInfoFields, { hasAssignee } from './JobInfoFields';
 import { groupLabel, platformLabel, type JobNote } from '../lib/jobs';
-import { ChevronDown } from 'lucide-react';
-import { Seg, Tip } from './ui';
+import { ChevronDown, FileUp } from 'lucide-react';
+import { Fold, Seg, Tip } from './ui';
 
 export interface Settings {
   productName: string;
@@ -25,7 +24,7 @@ export interface Settings {
   extra: string;
 }
 
-interface Props {
+export interface SettingsPanelProps {
   settings: Settings;
   onChange: (s: Settings) => void;
   baseUrl: string;
@@ -38,6 +37,10 @@ interface Props {
   /** fresh = 저장된 계획을 버리고 처음부터 */
   onGenerate: (fresh?: boolean) => void;
   onCancel: () => void;
+  /** 「파일 변경」으로 고른 PSD — 아직 만들지 않은 새 PSD 의 확인·설정 창에서만 넘긴다 */
+  onChangeFile?: (f: File) => void;
+  /** 펼쳐질 때 커서만 두고 화면은 내리지 않는다 — PSD 를 막 열었을 때 맨 위의 PSD 확인부터 보이게 */
+  stayTop?: boolean;
   health: HealthInfo | null;
   tileCount: number;
   /** 생성 중이거나 결과가 있으면 한 줄로 접는다 */
@@ -50,6 +53,10 @@ interface Props {
   /** 작업 기록 (담당자·메모·테스트) — 만들기 설정과 따로 작업의 note 에 저장된다 */
   note: JobNote;
   onNoteChange: (n: JobNote) => void;
+  /** 확인·설정 창(DraftDialog)용 — 제목 없이 꼭 필요한 칸만 펼치고 나머지는 접으며, 버튼 줄은 창 아래에 붙여 둔다 */
+  compact?: boolean;
+  /** 접어 두는 칸 아래에 더 둘 것 (창의 「PSD 자세히 보기」) */
+  extraFold?: ReactNode;
 }
 
 /**
@@ -124,7 +131,7 @@ export function SettingsSummary({ settings: s, baseUrl, note, me, product, psd }
   );
 }
 
-export default function SettingsPanel({ settings: s, onChange, baseUrl, canGenerate, running, resume, resumeChanged, onGenerate, onCancel, health, collapsed, blockers, waiting, me, note, onNoteChange }: Props) {
+export default function SettingsPanel({ settings: s, onChange, baseUrl, canGenerate, running, resume, resumeChanged, onGenerate, onCancel, onChangeFile, stayTop, health, collapsed, blockers, waiting, me, note, onNoteChange, compact, extraFold }: SettingsPanelProps) {
   // 서버 폴더 이름 문제는 칸 아래 안내가 이미 말하므로 목록에서는 뺀다
   const listed = blockers.filter((b) => b !== SLUG_BLOCK);
   // 예전에 저장된 작업은 market 이 없다 → 기본 플랫폼으로
@@ -154,6 +161,7 @@ export default function SettingsPanel({ settings: s, onChange, baseUrl, canGener
 
   // 담당자는 필수 (2026-11-25 사용자 지시) — 비운 채 만들기를 누르면 만들지 않고 빨간 테두리·안내를 띄우고 그 칸으로 커서를 옮긴다.
   // 다른 「만들기를 막는 것」(blockers)은 단추를 끄지만, 담당자는 누른 뒤에 알려 준다 (처음부터 빨갛게 보이지 않게)
+  const picker = useRef<HTMLInputElement>(null);
   const [whoTried, setWhoTried] = useState(false);
   const go = (fresh?: boolean) => {
     if (!hasAssignee(note)) {
@@ -174,7 +182,7 @@ export default function SettingsPanel({ settings: s, onChange, baseUrl, canGener
       const el = panel.current?.querySelector<HTMLElement>('[data-attn]');
       if (!el) return;
       el.focus({ preventScroll: true });
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (!stayTop) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }, 600);
     return () => window.clearTimeout(t);
   }, [full]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -212,8 +220,19 @@ export default function SettingsPanel({ settings: s, onChange, baseUrl, canGener
     );
   }
 
+  const extraField = (
+    <div className="form setup__extra">
+      <label className="form__wide">
+        <span>추가 지시 (선택)</span>
+        <Textarea rows={2} value={s.extra} onChange={(e) => set('extra', e.target.value)} placeholder="예) 마지막 포트 섹션은 표로 만들어 줘 / 헤드카피는 이미지로 구워 줘" />
+        <small>Claude 에게 보내는 지시입니다. 기록용 설명은 아래 「메모」에 적으세요.</small>
+      </label>
+    </div>
+  );
+
   return (
-    <section className="panel" ref={panel}>
+    <section className={compact ? 'setup setup--compact' : 'panel'} ref={panel}>
+      {!compact && (
       <div className="setup__head">
         <h2 className="panel__title">만들기 설정</h2>
         {collapsed && (
@@ -224,6 +243,7 @@ export default function SettingsPanel({ settings: s, onChange, baseUrl, canGener
           </Tip>
         )}
       </div>
+      )}
 
       <fieldset className="setup__fields" disabled={running}>
         {/* 판매처: 고도몰·오픈마켓을 드롭다운 하나에서 그룹으로 고른다 — 고른 값이 하나뿐이라 어디가 선택됐는지 헷갈리지 않는다 */}
@@ -331,6 +351,9 @@ export default function SettingsPanel({ settings: s, onChange, baseUrl, canGener
         </div>
 
         {/* 이미지 주소는 늘 보이게 두고(확인용), 루트는 잠가 둔다 — 실수로 바뀌면 HTML 의 모든 이미지 주소가 틀어진다 */}
+        {compact && rootOk ? (
+          slugOk && <p className="hint setup__url">이미지 주소 <code>{baseUrl}/파일명</code></p>
+        ) : (
         <div className="adv">
           <div className="adv__head">
             <span className="adv__title">HTML 이미지 주소</span>
@@ -355,26 +378,43 @@ export default function SettingsPanel({ settings: s, onChange, baseUrl, canGener
             )}
           </div>
         </div>
-        <div className="form setup__extra">
-          <label className="form__wide">
-            <span>추가 지시 (선택)</span>
-            <Textarea rows={2} value={s.extra} onChange={(e) => set('extra', e.target.value)} placeholder="예) 마지막 포트 섹션은 표로 만들어 줘 / 헤드카피는 이미지로 구워 줘" />
-            <small>Claude 에게 보내는 지시입니다. 기록용 설명은 아래 「메모」에 적으세요.</small>
-          </label>
-        </div>
-
-        {/* 작업 기록 — 변환 내역에서 누가·왜 만든 작업인지 알아보게. Claude 에 보내지 않고 결과·이어서 만들기에도 영향 없음 (sameMeta 에 들지 않음) */}
-        <div className="form setup__memo">
-          <p className="setup__memo-head form__wide">
-            <b>작업 기록</b>
-            <small>변환 이력에만 보입니다</small>
-          </p>
-          <JobInfoFields value={note} onChange={onNoteChange} showError={whoTried} />
-        </div>
-
+        )}
+        {compact ? (
+          <>
+            <div className="form">
+              <JobInfoFields part="who" value={note} onChange={onNoteChange} showError={whoTried} />
+            </div>
+            <div className="setup__folds">
+              <Fold className="more" reveal summary="추가 지시 · 메모 · 등록 링크 · 테스트용 (선택)">
+                <div className="setup__fields">
+                  {extraField}
+                  <div className="form">
+                    <JobInfoFields part="rest" value={note} onChange={onNoteChange} />
+                  </div>
+                </div>
+              </Fold>
+              {extraFold}
+            </div>
+          </>
+        ) : (
+          <>
+            {extraField}
+            {/* 작업 기록 — 변환 내역에서 누가·왜 만든 작업인지 알아보게. Claude 에 보내지 않고 결과·이어서 만들기에도 영향 없음 (sameMeta 에 들지 않음) */}
+            <div className="form setup__memo">
+              <p className="setup__memo-head form__wide">
+                <b>작업 기록</b>
+                <small>변환 이력에만 보입니다</small>
+              </p>
+              <JobInfoFields value={note} onChange={onNoteChange} showError={whoTried} />
+            </div>
+          </>
+        )}
       </fieldset>
 
-      {!running && (listed.length > 0 || waiting.length > 0) && (
+      {/* 창에서는 비용 안내를 버튼 줄이 아니라 본문 끝에 (2026-12-30 사용자). 잠깐 기다리는 안내도 이 줄에 — 상자가 생겼다 사라지며 버튼이 움직이지 않게 */}
+      {compact && <p className="hint setup__cost">{waiting.length > 0 ? waiting[0] : costLine}</p>}
+      <div className="setup__foot">
+      {!running && (listed.length > 0 || (!compact && waiting.length > 0)) && (
         <div className="blockers">
           {listed.length > 0 && (
             <>
@@ -384,22 +424,43 @@ export default function SettingsPanel({ settings: s, onChange, baseUrl, canGener
               </ul>
             </>
           )}
-          {waiting.length > 0 && <p className="hint">{waiting[0]}</p>}
+          {!compact && waiting.length > 0 && <p className="hint">{waiting[0]}</p>}
         </div>
       )}
+      {/* 주 버튼은 오른쪽 (2026-12-30 사용자) */}
       <div className="actions setup__actions">
+        {!running && onChangeFile && (
+          <>
+            <Button type="button" className="setup__undo" onClick={() => picker.current?.click()}>
+              <FileUp className="btn__ico" aria-hidden="true" />
+              파일 변경
+            </Button>
+            <input
+              ref={picker}
+              type="file"
+              accept=".psd"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) onChangeFile(f);
+              }}
+            />
+          </>
+        )}
         {running ? (
           <Button type="button" onClick={onCancel}>취소</Button>
         ) : resume ? (
           <>
-            <Button type="button" variant="primary" className="btn--go" disabled={!canGenerate} onClick={() => go()}>{resume.code ? (resume.changed ? "다시 계산" : "마무리") : `이어서 (${resume.missing}개 남음)`}</Button>
             <Button type="button" disabled={!canGenerate} onClick={() => go(true)}>처음부터 다시</Button>
+            <Button type="button" variant="primary" className="btn--go" disabled={!canGenerate} onClick={() => go()}>{resume.code ? (resume.changed ? "다시 계산" : "마무리") : `이어서 (${resume.missing}개 남음)`}</Button>
           </>
         ) : (
           <Button type="button" variant="primary" className="btn--go" disabled={!canGenerate} onClick={() => go(true)}>마크업 만들기</Button>
         )}
       </div>
-      <p className="hint setup__cost">{costLine}</p>
+      {!compact && <p className="hint setup__cost">{costLine}</p>}
+      </div>
     </section>
   );
 }
@@ -439,19 +500,11 @@ function ClipText({ text, className, children }: { text: string; className?: str
     return () => ro.disconnect();
   }, [text]);
   return (
-    <Tooltip.Provider delayDuration={250} skipDelayDuration={150}>
-      <Tooltip.Root open={open && clipped} onOpenChange={setOpen}>
-        <Tooltip.Trigger asChild>
-          <dd ref={ref} className={className} tabIndex={clipped ? 0 : undefined}>
-            {children ?? text}
-          </dd>
-        </Tooltip.Trigger>
-        <Tooltip.Portal>
-          <Tooltip.Content className="tip" side="bottom" sideOffset={6} collisionPadding={8}>
-            {text}
-          </Tooltip.Content>
-        </Tooltip.Portal>
-      </Tooltip.Root>
-    </Tooltip.Provider>
+    // its-ui Tip (Radix Tooltip) — 잘렸을 때만 열리게 열림 상태를 직접 다룬다
+    <ItsTip content={text} side="bottom" delay={250} open={open && clipped} onOpenChange={setOpen} className="pf-tip">
+      <dd ref={ref as React.RefObject<HTMLElement>} className={className} tabIndex={clipped ? 0 : undefined}>
+        {children ?? text}
+      </dd>
+    </ItsTip>
   );
 }

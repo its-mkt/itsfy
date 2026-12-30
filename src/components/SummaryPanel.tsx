@@ -1,19 +1,30 @@
 import { useState } from 'react';
 import type { Loaded } from '../App';
+import type { PsdSummary } from '../../shared/types';
 import { Fold, Seg } from './ui';
 import { Spinner, Notice } from '@its-mkt/its-ui';
 
+/** PSD 확인 칸 — 작업 페이지용. 새 PSD 의 확인·설정 창(DraftDialog)은 아래 조각들을 따로 쓴다 */
 export default function SummaryPanel({ loaded }: { loaded: Loaded }) {
-  const { summary: s } = loaded;
-  const [view, setView] = useState<'composite' | 'notext'>('composite');
-  const baked = s.texts.filter((t) => t.bakeHint);
+  return (
+    <section className="panel">
+      <h2 className="panel__title">PSD 확인</h2>
+      <PsdIssues summary={loaded.summary} />
+      <PsdFacts summary={loaded.summary} />
+      <Fold className="more" summary="PSD 자세히 보기">
+        <PsdDetail loaded={loaded} />
+      </Fold>
+    </section>
+  );
+}
+
+/** 만들기 전에 확인할 것 (없으면 「문제 없이 바로 만들 수 있습니다」) */
+export function PsdIssues({ summary: s }: { summary: PsdSummary }) {
   const unmapped = s.fonts.filter((f) => !f.mapped && !f.bake);
   const issues = [...s.warnings, ...(unmapped.length ? [`웹폰트 표에 없는 폰트: ${unmapped.map((f) => f.name).join(', ')}`] : [])];
 
   return (
-    <section className="panel">
-      <h2 className="panel__title">PSD 확인</h2>
-
+    <>
       {issues.length > 0 ? (
         <div className="ready ready--warn">
           <p className="ready__title">확인할 것 {issues.length}건 <span className="ready__sub">주의 사항이라 그대로 만들어도 됩니다</span></p>
@@ -24,15 +35,28 @@ export default function SummaryPanel({ loaded }: { loaded: Loaded }) {
       ) : (
         <Notice tone="ok" className="ready-notice">문제 없이 바로 만들 수 있습니다</Notice>
       )}
+    </>
+  );
+}
 
+/** 크기·레이어·폰트 수 */
+export function PsdFacts({ summary: s }: { summary: PsdSummary }) {
+  return (
       <dl className="facts">
         <div><dt>크기</dt><dd>{s.width}×{s.height}</dd></div>
         <div><dt>텍스트 레이어</dt><dd>{s.texts.length}개</dd></div>
         <div><dt>사용 레이어</dt><dd>{s.layers.length}개</dd></div>
         <div><dt>폰트</dt><dd>{s.fonts.length}종</dd></div>
       </dl>
+  );
+}
 
-      <Fold className="more" summary="PSD 자세히 보기">
+/** 폰트 목록·글자 값·합성 미리보기 */
+export function PsdDetail({ loaded }: { loaded: Loaded }) {
+  const { summary: s } = loaded;
+  const [view, setView] = useState<'composite' | 'notext'>('composite');
+  const baked = s.texts.filter((t) => t.bakeHint);
+  return (
         <div className="summary">
           <div className="summary__info">
             <p className="hint summary__meta">{s.width} × {s.height}px · {s.dpi}ppi · 제외(숨김) 레이어 {s.hiddenCount}개</p>
@@ -89,7 +113,5 @@ export default function SummaryPanel({ loaded }: { loaded: Loaded }) {
             <p className="hint">"글자 뺀 배경"은 PSD 합성 그대로이고, 글자가 있던 자리(글자 모양 + 효과 퍼짐)만 브라우저가 다시 그려 둘레 색에 맞춘 것입니다. 글자 밑에 무늬·그라데이션이 있으면 그 자리가 원본과 조금 다를 수 있으니 PSD 합성과 비교해 보세요.</p>
           </div>
         </div>
-      </Fold>
-    </section>
   );
 }

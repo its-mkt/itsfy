@@ -2,9 +2,8 @@
 // - 변환 내역 「⋯ → PSD 교체…」: 고른 작업 하나 (jobs 1개, onNew 없음)
 // - 새 PSD 를 올렸는데 같은 제품명 작업이 있을 때: 그 작업들 중 하나를 골라 교체 · 같은 PSD 면 그 작업 열기 · 새 작업으로 만들기
 import { useEffect, useState } from 'react';
-import { Dialog } from 'radix-ui';
 import { FileUp } from 'lucide-react';
-import { Button, RadioGroup } from '@its-mkt/its-ui';
+import { Button, RadioGroup, Modal } from '@its-mkt/its-ui';
 import { listInfo, platformLabel, sameFile, type Job } from '../lib/jobs';
 import { fmtBytes } from '../lib/util';
 import { listDate } from '../lib/time';
@@ -41,14 +40,15 @@ export default function ReplacePsdDialog({ file, jobs, onClose, onReplace, onOpe
     fn();
   };
   return (
-    <Dialog.Root open={!!file && !!jobs.length} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="its-modal-backdrop its-dialog-backdrop" />
-        <Dialog.Content className="its-modal its-dialog psdswap">
-          <Dialog.Title className="its-modal-title">{onNew ? '같은 제품의 작업이 있습니다' : 'PSD 교체'}</Dialog.Title>
-          <Dialog.Description className="dlg__sub">
-            새 PSD: {file?.name} · {file ? fmtBytes(file.size) : ''}
-          </Dialog.Description>
+    // 창은 its-ui Modal (1.2.0~ Radix Dialog)
+    <Modal
+      open={!!file && !!jobs.length}
+      onClose={onClose}
+      size="lg"
+      className="pf-dialog psdswap"
+      title={onNew ? '같은 제품의 작업이 있습니다' : 'PSD 교체'}
+      description={`새 PSD: ${file?.name ?? ''} · ${file ? fmtBytes(file.size) : ''}`}
+    >
           {many && <p className="hint">PSD 를 바꿀 작업을 고르세요. 고르지 않은 작업(다른 판매처용 복제 등)은 옛 PSD 그대로 남습니다.</p>}
           {/* 여러 작업 중 하나 고르기 — its-ui RadioGroup (방향키로 옮겨 고름, 2026-12-01). 하나뿐이면 고를 것 없이 그 작업만 보인다 */}
           {many ? (
@@ -92,6 +92,14 @@ export default function ReplacePsdDialog({ file, jobs, onClose, onReplace, onOpe
             )
           )}
           <div className="dlg__actions">
+            <Button type="button" size="sm" onClick={onClose}>
+              취소
+            </Button>
+            {onNew && file && (
+              <Button type="button" size="sm" onClick={() => run(() => onNew(file))}>
+                새 작업으로 만들기
+              </Button>
+            )}
             {job && file && (same && onOpen ? (
               <Button type="button" size="sm" variant="primary" onClick={() => run(() => onOpen(job, file))}>
                 이 작업 열기
@@ -104,19 +112,7 @@ export default function ReplacePsdDialog({ file, jobs, onClose, onReplace, onOpe
                 </Button>
               )
             ))}
-            {onNew && file && (
-              <Button type="button" size="sm" onClick={() => run(() => onNew(file))}>
-                새 작업으로 만들기
-              </Button>
-            )}
-            <Dialog.Close asChild>
-              <Button type="button" size="sm">
-                취소
-              </Button>
-            </Dialog.Close>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </Modal>
   );
 }

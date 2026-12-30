@@ -91,15 +91,6 @@
   }
 }
 
-// 실패 — 오류 글과 이어 만들기 버튼을 눈에 띄게
-.progress-error {
-  padding: 0.875rem 1rem;
-  @include callout(red);
-
-  & &__msg { margin: 0; font-weight: 600; } // .msg 기본 여백을 이긴다
-  .actions { margin-top: 0.75rem; }
-}
-
 // 접어 두는 영역 (진행 기록 / 통과한 점검)
 .fold {
   margin-top: $sp-3;
@@ -609,7 +600,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem 0.625rem;
-  .msg { margin: 0; flex-basis: 100%; }
+  .msg, .errhelp { margin: 0; flex-basis: 100%; }
   .hint { flex-basis: 100%; }
   &__ok { color: var(--ok); font-weight: 600; }
   &__conflict {

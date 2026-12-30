@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Spinner, TextInput } from '@its-mkt/its-ui';
-import { Dialog } from 'radix-ui';
+import { Button, Spinner, TextInput, Modal } from '@its-mkt/its-ui';
+import ErrorHelpBox from './ErrorHelpBox';
 import { imageBaseUrl } from '../../shared/types';
 import { fullJob, jobsInFolder, setUploaded, type Job } from '../lib/jobs';
 import { uploadCheck, uploadDelete, uploadTargetFor, uploadVerify, type UploadTarget } from '../lib/api';
@@ -207,19 +207,16 @@ export default function ImageDeleteDialog({ jobs, onClose, after, onChanged }: {
   const keepBy = ready ? uniq(ready.plans.flatMap((p) => p.keep.flatMap((k) => k.by))) : [];
   const noFile = ready ? ready.plans.some((p) => p.noFile && p.del.length) : false;
   return (
-    <Dialog.Root open={!!jobs?.length} onOpenChange={(o) => !o && !busy && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="its-modal-backdrop its-dialog-backdrop" />
-        <Dialog.Content className="its-modal its-dialog imgdel" onEscapeKeyDown={(e) => busy && e.preventDefault()} onPointerDownOutside={(e) => busy && e.preventDefault()}>
-          <Dialog.Title className="its-modal-title">{after ? after.title : '이미지 서버에서 지우기'}</Dialog.Title>
-          <Dialog.Description className="dlg__sub">{title}</Dialog.Description>
+    // 창은 its-ui Modal (1.2.0~ Radix Dialog) — 지우는 중에는 Esc·바깥 누름·닫기 단추로 닫히지 않게 (dismissible)
+    <Modal open={!!jobs?.length} onClose={onClose} dismissible={!busy} size="lg" className="pf-dialog imgdel" title={after ? after.title : '이미지 서버에서 지우기'} description={title}>
 
           {step.kind === 'loading' && (
             <p className="imgdel__wait">
               <Spinner size="sm" label={null} /> 서버에 올라간 이미지와 같은 폴더를 쓰는 작업을 확인하는 중…
             </p>
           )}
-          {(step.kind === 'blocked' || step.kind === 'error') && <p className="msg msg--error" role="alert">{step.message}</p>}
+          {step.kind === 'blocked' && <p className="msg msg--error" role="alert">{step.message}</p>}
+          {step.kind === 'error' && <ErrorHelpBox error={step.message} />}
 
           {ready && (
             <>
@@ -316,25 +313,21 @@ export default function ImageDeleteDialog({ jobs, onClose, after, onChanged }: {
           )}
 
           <div className="dlg__actions">
-            {ready && delTotal > 0 && (
-              <Button type="button" size="sm" variant="danger" disabled={!sure} onClick={run}>
-                {after ? after.action(delTotal) : `${delTotal}장 지우기`}
-              </Button>
-            )}
+            <Button type="button" size="sm" disabled={busy} onClick={onClose}>
+              {step.kind === 'done' ? '닫기' : '취소'}
+            </Button>
             {/* 이미지는 두고 작업만 (휴지통으로 / 영구 삭제) — onlyAlways 가 아니면 지울 것이 없거나 확인할 수 없거나 실패했을 때만 */}
             {after && onlyRun && !trashed && !busy && ((after.onlyAlways && step.kind !== 'done' && step.kind !== 'loading') || (ready && delTotal === 0) || step.kind === 'blocked' || step.kind === 'error' || (step.kind === 'done' && step.failed.length > 0)) && (
               <Button type="button" size="sm" onClick={onlyRun}>
                 {after.only}
               </Button>
             )}
-            <Dialog.Close asChild>
-              <Button type="button" size="sm" disabled={busy}>
-                {step.kind === 'done' ? '닫기' : '취소'}
+            {ready && delTotal > 0 && (
+              <Button type="button" size="sm" variant="danger" disabled={!sure} onClick={run}>
+                {after ? after.action(delTotal) : `${delTotal}장 지우기`}
               </Button>
-            </Dialog.Close>
+            )}
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </Modal>
   );
 }

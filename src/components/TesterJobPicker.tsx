@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { platformLabel, type Job } from '../lib/jobs';
 import { ChevronDown } from 'lucide-react';
 import { TextInput, Button, Popover } from '@its-mkt/its-ui';
+import ErrorHelpBox from './ErrorHelpBox';
 
 const PAGE = 20;
 
@@ -90,7 +91,7 @@ export default function TesterJobPicker({ search, onPick, busy, value }: { searc
             ))}
           </ul>
           {!loading && !error && !list.length && <p className="jpick__empty">{q.trim() ? `「${q.trim()}」에 맞는 작업이 없습니다.` : '저장된 HTML이 있는 작업이 없습니다.'}</p>}
-          {error && <p className="msg msg--error">{error}</p>}
+          {error && <ErrorHelpBox error={error} />}
           <div className="jpick__foot">
             <span>{loading ? '불러오는 중…' : `${list.length}개${more ? ' 이상' : ''}`}</span>
             {more && (

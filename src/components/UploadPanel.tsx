@@ -3,6 +3,8 @@ import { fmtBytes } from '../lib/util';
 import { Check, FileUp } from 'lucide-react';
 import { useElapsed } from '../lib/time';
 import { Spinner } from '@its-mkt/its-ui';
+import ErrorHelpBox from './ErrorHelpBox';
+import type { ErrorHelp } from '../lib/errorHelp';
 
 /** PSD 열기 단계 — 워커·App 이 보내는 진행 문구의 앞부분으로 몇 번째 단계인지 안다 (psd.worker.ts · App.openPsd) */
 const STEPS = [
@@ -41,7 +43,8 @@ function LoadSteps({ message }: { message: string }) {
 interface Props {
   onFile: (f: File) => void;
   loading: string | null;
-  error: string | null;
+  /** 오류 문구, 또는 PSD 를 못 읽은 원인·해결 방법 */
+  error: string | ErrorHelp | null;
   file?: { name: string; size: number; width: number; height: number; thumbUrl: string } | null;
   disabled?: boolean;
   /** 카드 아래 덧붙일 정보 — 만드는 중(3단계)에 판매처·이미지 주소 등 (SettingsSummary) */
@@ -104,11 +107,10 @@ export default function UploadPanel({ onFile, loading, error, file, disabled, in
             <small>{fmtBytes(file.size)} · {file.width}×{file.height} px</small>
             {busy}
           </div>
-          {/* 다른 PSD 를 여는 길 안내 (만드는 중엔 열 수 없으므로 숨김) */}
           {!blocked && <p className="filecard__hint">다른 PSD 는 위의 「새 PSD」로 엽니다</p>}
         </div>
         {info && <div className="setrow">{info}</div>}
-        {error && <p className="msg msg--error">{error}</p>}
+        {error && <ErrorHelpBox error={error} />}
       </section>
     );
   }
@@ -143,7 +145,7 @@ export default function UploadPanel({ onFile, loading, error, file, disabled, in
         )}
         {fileInput}
       </div>
-      {error && <p className="msg msg--error">{error}</p>}
+      {error && <ErrorHelpBox error={error} />}
     </section>
   );
 }

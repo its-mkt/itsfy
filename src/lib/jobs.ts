@@ -11,6 +11,7 @@ import type { Settings } from '../components/SettingsPanel';
 import type { SectionOut } from './assemble';
 import { AUTH } from './api';
 import { supabase } from './supabase';
+import { trashCutoff, TRASH_SOON_DAYS } from './trashDays';
 
 export type JobState = 'ready' | 'running' | 'stopped' | 'error' | 'done';
 
@@ -107,7 +108,7 @@ export interface Job {
   lite?: boolean;
   /** 목록 표시용 요약 (계정에 함께 저장해 목록을 가볍게 읽는다) */
   info?: ListInfo;
-  /** 휴지통으로 옮긴 시각 — 사용자가 휴지통에서 영구 삭제할 때까지 남는다 */
+  /** 휴지통으로 옮긴 시각 — 30일 지나면 자동으로 영구 삭제 (lib/trash.ts) */
   deletedAt?: number;
   /** (브라우저 사본) 계정에 올라간 적이 있음 — 계정에서 사라졌으면 다른 곳에서 영구 삭제한 것이라 다시 올리지 않는다 */
   syncedAt?: number;
@@ -115,7 +116,6 @@ export interface Job {
   owner?: string;
 }
 
-/** 휴지통 보관 기간 (일) */
 /** 휴지통 작업의 PSD 원본(브라우저 사본)을 남겨 두는 시간 — cleanFiles */
 const TRASH_KEEP_FILE_MS = 86_400_000;
 
@@ -529,7 +529,7 @@ export async function untrashJob(id: string) {
   lastCloud = null;
 }
 
-/** 휴지통 목록 (최근에 지운 순). 기간이 지나도 저절로 지우지 않는다 — 영구 삭제는 사용자가 휴지통에서 (2026-11-26 사용자) */
+/** 휴지통 목록 (최근에 지운 순). 30일 지난 것은 앱을 열 때 자동으로 지운다 (lib/trash.ts, 2026-12-30 사용자) */
 export async function listTrash(): Promise<Job[]> {
   const local = (await listLocal()).filter((j) => j.deletedAt);
   const byId = new Map(local.map((j) => [j.id, { ...j, noFile: true }]));
@@ -539,6 +539,45 @@ export async function listTrash(): Promise<Job[]> {
     else for (const j of (data as unknown as LiteRow[]).map(fromLite)) byId.set(j.id, { ...j, noFile: true });
   }
   return [...byId.values()].sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0));
+}
+
+/** 30일 지난 휴지통 작업 — 계정에 있는 것만. 계정 저장을 안 쓰면(로컬 개발 등) 다른 작업이 같은 이미지를 쓰는지 다 볼 수 없어 자동으로 지우지 않는다 */
+export async function expiredTrash(): Promise<Job[]> {
+  const cutoff = trashCutoff(0);
+  if (cutoff === null || !(await cloudReady())) return [];
+  const { data, error } = await supabase.from(TABLE).select(LIST_COLS).lte('deleted_at', new Date(cutoff).toISOString()).order('deleted_at').limit(50);
+  if (error) {
+    cloudFailed(error, '휴지통 정리');
+    return [];
+  }
+  return (data as unknown as LiteRow[]).map(fromLite);
+}
+
+/** 지우기 직전 다시 확인 — 그 사이 다른 PC 에서 복원했으면 false */
+export async function stillExpired(id: string): Promise<boolean> {
+  const cutoff = trashCutoff(0);
+  if (cutoff === null || !(await cloudReady())) return false;
+  const { data, error } = await supabase.from(TABLE).select('id').eq('id', id).lte('deleted_at', new Date(cutoff).toISOString()).maybeSingle();
+  return !error && !!data;
+}
+
+/** 30일 지난 작업 영구 삭제 — 계정에서 아직 기간이 지난 상태일 때만 지우고, 지워졌으면 브라우저 사본도 지운다 */
+export async function purgeTrashed(id: string) {
+  const cutoff = trashCutoff(0);
+  if (cutoff === null || !(await cloudReady())) throw new Error('계정을 확인할 수 없습니다');
+  const { data, error } = await supabase.from(TABLE).delete().eq('id', id).lte('deleted_at', new Date(cutoff).toISOString()).select('id');
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error('그 사이 복원했거나 이미 지운 작업입니다');
+  await req((await store('jobs', 'readwrite')).delete(id));
+  await cleanFiles();
+}
+
+/** 7일 안에 자동 삭제될 휴지통 작업 수 (변환 이력의 「휴지통」 단추에 표시) */
+export async function trashSoonCount(): Promise<number> {
+  const cutoff = trashCutoff(TRASH_SOON_DAYS);
+  if (cutoff === null || !(await cloudReady())) return 0;
+  const { count, error } = await supabase.from(TABLE).select('id', { count: 'exact', head: true }).lte('deleted_at', new Date(cutoff).toISOString());
+  return error ? 0 : count ?? 0;
 }
 
 /** 휴지통 개수 (작업 목록 머리에 표시) */
@@ -647,8 +686,9 @@ const FOLDER_CHECK_MAX = 200;
  *  - 슬러그는 마크업을 만들 때 값(meta)과 지금 설정(settings) 둘 다로 찾는다 — 만든 뒤 설정의 슬러그만 고친 작업도 HTML 은 옛 폴더를 가리킨다
  *  - 다 보지 못하면 던진다 (계정 저장 중인데 로그인이 안 됨·읽기 실패·최대 수 도달). 덜 보고 지우면 남이 쓰는 파일을 지울 수 있다
  *  - scope: 'account' = 내 계정 작업 전부 · 'browser' = 계정 저장을 안 써서 이 브라우저 작업만 (다른 사람 작업은 어느 쪽도 볼 수 없음)
+ *  - withTrash: 휴지통에 있는 작업도 넣는다 (자동 삭제 — 아직 복원할 수 있는 작업의 이미지를 지우지 않게)
  */
-export async function jobsInFolder(slug: string, exceptId: string): Promise<{ jobs: Job[]; scope: 'account' | 'browser' }> {
+export async function jobsInFolder(slug: string, exceptId: string, withTrash = false): Promise<{ jobs: Job[]; scope: 'account' | 'browser' }> {
   const out = new Map<string, Job>();
   const cloud = await cloudReady(); // 계정 id 를 먼저 알아야 이 계정의 브라우저 사본만 고른다
   if (!cloud && savesToAccount()) throw new Error('계정에 로그인되어 있지 않아 같은 폴더를 쓰는 작업을 다 확인할 수 없습니다. 로그인한 뒤 다시 열어 주세요.');
@@ -657,7 +697,7 @@ export async function jobsInFolder(slug: string, exceptId: string): Promise<{ jo
   const safe = /^[a-z0-9-]+$/.test(slug) ? slug : '';
   const [remote, local] = await Promise.all([
     cloud && safe
-      ? supabase.from(TABLE).select(`${LIST_COLS},html:data->>html`).is('deleted_at', null).or(`data->meta->>slug.eq.${safe},data->settings->>slug.eq.${safe}`).neq('id', exceptId).limit(FOLDER_CHECK_MAX)
+      ? (withTrash ? supabase.from(TABLE).select(`${LIST_COLS},html:data->>html`) : supabase.from(TABLE).select(`${LIST_COLS},html:data->>html`).is('deleted_at', null)).or(`data->meta->>slug.eq.${safe},data->settings->>slug.eq.${safe}`).neq('id', exceptId).limit(FOLDER_CHECK_MAX)
       : null,
     listLocal(),
   ]);
@@ -666,7 +706,7 @@ export async function jobsInFolder(slug: string, exceptId: string): Promise<{ jo
   const rows = (remote?.data ?? []) as unknown as (LiteRow & { html: string | null })[];
   if (rows.length >= FOLDER_CHECK_MAX) throw new Error(`같은 슬러그를 쓰는 작업이 ${FOLDER_CHECK_MAX}개를 넘어 다 확인할 수 없습니다. 관리자에게 문의해 주세요.`);
   for (const r of rows) out.set(r.id, { ...fromLite(r), html: r.html ?? undefined });
-  for (const j of local) if (!j.deletedAt && j.id !== exceptId && (j.meta?.slug === slug || j.settings?.slug === slug) && !out.has(j.id)) out.set(j.id, j);
+  for (const j of local) if ((withTrash || !j.deletedAt) && j.id !== exceptId && (j.meta?.slug === slug || j.settings?.slug === slug) && !out.has(j.id)) out.set(j.id, j);
   return { jobs: [...out.values()], scope: cloud ? 'account' : 'browser' };
 }
 
@@ -769,7 +809,7 @@ export async function deleteJob(id: string) {
  * 계정 저장을 쓰면 기록은 계정에 있으므로 브라우저 기록도 MAX_JOBS 개만, 아니면 기록도 MAX_JOBS 개까지 (예전과 같음)
  */
 export async function prune(keepId?: string) {
-  const jobs = (await listLocal()).filter((j) => !j.deletedAt); // 휴지통 항목은 사용자가 휴지통에서 영구 삭제할 때까지 둔다
+  const jobs = (await listLocal()).filter((j) => !j.deletedAt); // 휴지통 항목은 영구 삭제할 때까지 둔다 (직접 또는 30일 뒤 자동)
   // 계정 저장 중이면 계정에 올라간 것만 브라우저에서 정리한다 (못 올린 작업을 지우면 영영 사라짐)
   const drop = jobs.filter((j) => j.id !== keepId).slice(MAX_JOBS - 1).filter((j) => cloudOff || j.syncedAt);
   for (const j of drop) if (!pending.has(j.id)) await req((await store('jobs', 'readwrite')).delete(j.id));
