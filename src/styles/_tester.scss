@@ -160,7 +160,7 @@
     color: var(--slate-a9);
     font-size: 0.75rem;
     user-select: none;
-    > span, > b, > em, > u, > s { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 $sp-1; border: 1px solid transparent; }
+    > span:not(.sel-dd), > b, > em, > u, > s { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 $sp-1; border: 1px solid transparent; }
     > i { width: 1px; height: 1rem; margin: 0 $sp-1; background: var(--line); }
   }
   // SmartEditor 2 도구 (SeEditor.tsx) — Editor 탭에서만 누를 수 있다. 실제 에디터처럼 테두리 없는 작은 칸, 올리면 회색 면, 켜진 것(굵게 등)은 진한 면
@@ -310,10 +310,9 @@
 }
 
 // 불러온 결과의 판매처 묶음 ≠ 고른 에디터 (TesterPanel) — 노란 안내 상자
-.tester__mismatch {
+.its-notice.tester__mismatch {
   margin: 0 0 $sp-3;
-  padding: $sp-2 $sp-3;
-  @include callout(amber); // its-ui Notice 와 같은 색·테두리 (role="note" 라 Notice 를 쓰지 않음)
+  font-weight: 400; // 모양은 its-ui Notice (긴 문단이라 본문 굵기)
   font-size: 0.8125rem;
   b { font-weight: 600; }
 }

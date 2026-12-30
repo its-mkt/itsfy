@@ -198,7 +198,7 @@ button:disabled, [aria-disabled='true'] { cursor: not-allowed; }
     width: 15rem;
   }
 
-  // 이름 칸도 메뉴 항목(its-ui .its-action-menu-item)과 같은 왼쪽 여백 0.5rem (여백 점검 2026-12-01) — 아래 구분선은 Radix 구분선(.its-menu-sep)으로 항목 사이 선과 똑같이
+  // 이름 칸도 메뉴 항목(its-ui .its-action-menu-item)과 같은 왼쪽 여백 0.5rem (여백 점검 2026-12-01)
   &__user {
     display: flex;
     align-items: center;
@@ -217,7 +217,6 @@ button:disabled, [aria-disabled='true'] { cursor: not-allowed; }
 
   // 메뉴 상자·항목 모양은 its-ui 메뉴 클래스 (_radix.scss)
 }
-.its-action-menu-item.is-on { font-weight: 600; } // 지금 관리자 화면
 
 // 프로필 사진은 its-ui Avatar (.its-avatar). 헤더 단추(2.25rem) 안 sm 은 its-ui 기본(1.25rem)보다 크게 — 예전 1.75rem
 .profile__btn .its-avatar:not(.lg) { width: 1.75rem; height: 1.75rem; font-size: 0.875rem; }
@@ -250,7 +249,7 @@ button:disabled, [aria-disabled='true'] { cursor: not-allowed; }
   // 흰 글자가 잘 읽히게 9단계보다 한 단계 진한 10단계
   &--reg { border-color: transparent; color: #fff; background: var(--gold-10); }
   // 변환 내역 상태 배지 — 마우스를 올리면 뜻풀이가 바로 뜬다 (도움말 커서로 알림)
-  &.jobs__stbadge, &.jobs__tipbadge { cursor: help; }
+  &.jobs__stbadge { cursor: help; }
   // 올리기 전 (만들었지만 이미지 서버에 안 올림) — 할 일이 남았다는 뜻: 면 없이 주황 테두리 (중단의 노랑 면·완료의 초록과 구분)
   &--pending { border-color: transparent; color: var(--orange-a11); background: none; outline: 1px solid var(--orange-a8); outline-offset: -1px; }
   // 판매처 묶음 (변환 내역 제품명 옆) — 고도몰 보라 · 오픈마켓 주황 (상태 색 초록·노랑·빨강, 단추 색 회색·파랑과 겹치지 않게)
@@ -289,6 +288,17 @@ h3 {
 .msg {
   margin: 0.75rem 0 0;
   &--error { color: var(--red-11); }
+}
+
+// 오류 안내 — 원인·해결 방법 (ErrorHelpBox)
+.errhelp {
+  margin-top: 0.75rem;
+  text-align: left;
+  p, ol { margin: 0.375rem 0 0; }
+  ol { padding-left: 1.25rem; list-style: decimal; }
+  li + li { margin-top: 0.125rem; }
+  .actions { margin-top: 0.75rem; }
+  .errhelp__raw { color: var(--sub); font-size: $fs-xs; overflow-wrap: anywhere; }
 }
 
 // 도는 표시는 its-ui Spinner(.its-spinner) — 모양·움직임 줄이기 설정은 its-ui 가 맡는다
@@ -804,23 +814,7 @@ h3 {
   tbody tr.is-cur > td { background: var(--accbg); }
   tbody tr.is-cur > td:first-child { box-shadow: inset 2px 0 0 var(--acc); }
 
-  &__sort {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-    &:hover { color: var(--ink); }
-    &.is-on { color: var(--ink); font-weight: 600; }
-    &:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
-  }
-  &__arrow { display: inline-flex; align-items: center; font-size: 0.625rem; color: var(--slate-a9); .its-th-sort-icon { width: 0.75rem; height: 0.75rem; } } // its-ui SortIcon 크기는 its-ui 머리칸 안에서만 정해져 여기서 (여백 점검 2026-12-01)
-  &__sort.is-on &__arrow { color: var(--acc); }
-  &__dir { display: block; width: 0.6875rem; height: 0.6875rem; }
+  // 정렬 머리칸은 its-ui SortableTh (.its-sortable · 정렬 버튼 .its-th-sort-btn · 화살표 크기·색도 its-ui)
 
 
   &__c-name { width: 100%; min-width: 14rem; max-width: 0; } // 남는 폭을 제품명이 쓴다 (max-width 0 + 말줄임)
@@ -862,76 +856,35 @@ h3 {
   }
 }
 
-// 변환 내역 줄의 「복제」(다른 판매처용) 메뉴 — 상자·항목 모양은 프로필 메뉴(.its-action-menu-pop · .its-action-menu-item)와 같다
-// 변환 내역 줄 끝 「⋯」 메뉴 (작업 정보 편집 · 이미지 서버에서 지우기 · 휴지통으로)
-// 상자(popover) 여백 = 항목 사이 간격 (2026-11-25 사용자): 상자 안쪽 0.5rem(8px) ≈ 항목 사이 4 + 1 + 4 = 9px. 항목(단추)은 넉넉하게 — 옆 0.75rem · 높이 2.25rem
-.jobs__rowmenu {
-  width: max-content; // 가장 긴 항목(이름 + 옆 설명)에 맞춰 — 넘치면 오른쪽 여백만 줄어 보임
-  min-width: 14rem;
-  padding: 0.5rem;
-  &-ico { display: inline-flex; align-items: center; gap: $sp-2; }
-  &-sub { color: var(--sub); font-size: 0.75rem; }
-  [data-highlighted] &-sub { color: inherit; }
-}
+// 줄 끝 「⋯」 메뉴는 its-ui ActionMenu — 상자·항목·설명줄 모양을 its-ui 가 맡는다
 
-// 창 — 동작(포커스 가두기·Esc·바깥 클릭·초점 되돌리기)은 Radix Dialog, 모양은 its-ui Modal 클래스 (2026-12-01)
-//   바탕 .its-modal-backdrop.its-dialog-backdrop · 제목 .its-modal-title. 카드 면(바탕·테두리·그림자)은 its-ui .its-card.its-modal 과 같은 값을 여기 적는다
-//   (.its-card 를 붙이면 its-ui 의 .its-card p · h3 자손 규칙이 창 안 문단 여백을 바꿔서 — 여백 점검 2026-12-01)
-// its-ui Modal 컴포넌트는 포커스 가두기가 없고 바탕 안에 카드를 넣는 구조라 쓰지 않고, Radix 의 형제 구조에 맞춰
-// its-ui ConfirmDialog(.its-confirm)와 같은 방식으로 가운데 고정한다. 단순 확인은 ConfirmDialog 를 그대로 쓴다
-.its-modal.its-dialog {
-  background: var(--its-card);
-  border: 1px solid var(--its-line2);
-  border-radius: 0;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2), 0 1px 4px rgba(0, 0, 0, 0.1);
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  z-index: calc(var(--its-z-modal) + 1);
-  transform: translate(-50%, -50%);
-  width: min(34rem, calc(100vw - 2rem));
-  max-width: none;
-  max-height: calc(100vh - 4rem);
-  margin: 0;
-  overflow: auto;
-  padding: $sp-5;
+// 창 — its-ui Modal (1.2.0~ Radix Dialog: 포커스 가두기·Esc·바깥 클릭·초점 되돌리기). 바탕·카드 면·크기(size="lg" 34rem)·닫기 ✕ 는 its-ui 가 맡고,
+// 여기는 pagefy 창 안 배치만: 칸 사이 간격(gap) · 제목 → 설명은 붙여서 · 단추 줄 오른쪽 (2026-12-01)
+.its-modal.pf-dialog {
   display: grid;
   gap: $sp-3;
-  text-align: left;
   color: var(--ink2);
   font-size: 0.875rem;
-  &:focus-visible { outline: none; }
-  .its-modal-title { margin: 0; font-size: 1.125rem; color: var(--ink); } // its-ui ConfirmDialog 제목과 같은 크기
-  .dlg__sub { margin: -$sp-2 0 0; color: var(--sub); font-size: 0.8125rem; }
+  > .its-modal-title { margin: 0 2rem 0 0; }
+  > .its-modal-description { margin: (-$sp-2) 0 0; font-size: 0.8125rem; }
   .dlg__actions { display: flex; justify-content: flex-end; gap: $sp-2; margin-top: $sp-2; }
   .msg { margin: 0; }
   // 창에 바로 든 문단은 브라우저 기본 위아래 여백(1em)을 빼고 칸 간격(gap)만 — 설명 위아래가 30~45px 로 벌어지던 것 (여백 점검 2026-12-01)
   > p { margin: 0; }
-  // 큰 창 — 「에디터 미리보기」(TesterDialog). 화면을 거의 다 덮고, 안의 패널이 여백을 갖는다
-  // translate(-50%) 가운데 맞춤은 창 크기가 홀수 px 이면 소수점 위치가 돼 스크롤바 위아래가 테두리와 1~2px 어긋난다 (2026-11-30 사용자) → 사방 여백으로 정수 위치
-  &.its-dialog--wide {
-    inset: 1.25rem;
-    transform: none;
-    width: auto;
-    max-width: 90rem;
-    height: auto;
-    max-height: none;
-    margin: 0 auto;
-    padding: 0;
-    display: block;
-    > .panel { min-height: 100%; background: transparent; }
-  }
+}
+// 쇼핑몰 미리보기 큰 창 — its-ui Modal size="full". 안의 패널이 여백을 가지므로 창 여백은 0, 제목은 패널 머리에 보이므로 화면에서 숨김
+.its-modal.pf-tester {
+  padding: 0;
+  > .its-modal-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  > .panel { min-height: 100%; background: transparent; }
 }
 
-// 접속 권한 확인 중 창 (광고 인사이트 AccessChecking 과 같은 모양, 창(.its-dialog) 위에 얹음) — 금방 끝나면 깜빡이지 않게 0.3초 늦게 나타난다
-// 창 상자 규칙(.its-modal.its-dialog)보다 우선하도록 같은 클래스를 함께 쓴다
-.its-modal.its-dialog.access-checking {
-  width: min(22rem, calc(100vw - 2rem));
-  justify-items: center;
-  gap: $sp-2;
-  text-align: center;
-  // 투명도만 — rx-in 의 transform 은 가운데 맞춤(translate)을 덮는다
+// 접속 권한 확인 중 창 (광고 인사이트 AccessChecking 과 같은 모양, its-ui Modal 기본 크기 26rem 가운데 정렬) — 금방 끝나면 깜빡이지 않게 0.3초 늦게 나타난다
+.its-modal.access-checking {
+  max-width: 22rem;
+  // 투명도만 — transform 을 쓰면 가운데 맞춤을 덮는다
   animation: access-checking-in 0.25s ease-out 0.3s both;
+  .its-modal-title { display: grid; justify-items: center; gap: $sp-3; margin: 0 0 $sp-2; } // 자물쇠 → 제목 글자 (세로)
 }
 .access-checking {
   &__overlay { animation: access-checking-in 0.25s ease-out 0.3s both; }
@@ -967,7 +920,8 @@ h3 {
 }
 
 // 휴지통 안내 — 영구 삭제하면 이미지 서버 이미지도 지워진다 (주의 상자)
-.jobs__trash-note { margin: $sp-2 0; padding: 0.75rem 1rem; @include callout(amber); font-size: $fs-sm; b { font-weight: 600; } } // its-ui Notice 와 같은 색·테두리 (role="note" 라 Notice 를 쓰지 않음)
+.jobs__soon { color: var(--warn); font-weight: 600; } // 휴지통 — 7일 안에 자동 삭제
+.its-notice.jobs__trash-note { margin: $sp-2 0; font-weight: 400; b { font-weight: 600; } } // 모양은 its-ui Notice (긴 문단이라 본문 굵기)
 
 // 「휴지통으로 옮기기」 확인 창 — 이미지도 지울지 고르는 칸 (기본 꺼짐)
 .trashask__img { display: grid; gap: $sp-row; padding: $sp-3; background: var(--tile); } // 위 간격은 창 칸 간격(gap)만 (여백 점검 2026-12-01)
@@ -1015,7 +969,6 @@ h3 {
   &__done { display: grid; gap: $sp-2; p { margin: 0; } b { color: var(--ink); } }
 }
 
-.jobs__copy-arrow { margin-left: auto; padding-left: 0.5rem; opacity: 0.6; }
 // 변환 내역 페이지 번호 — 목록 아래 가운데, 전체 개수는 옆에 옅게
 .jobs__pager {
   display: flex;
@@ -1030,21 +983,23 @@ h3 {
   &--one .jobs__pager-n { margin-left: 0; }
 }
 
+// 「복제」 하위 메뉴(its-ui ActionMenu)의 묶음 제목 칸 안 글자 — 칸 여백은 its-ui 묶음 제목(.its-action-menu-label)이 맡는다
 .jobs__copy {
-  width: 16rem;
-  animation-duration: 0.06s; // 하위 메뉴는 바로 뜨게 — 나타나는 효과를 짧게
   &-head {
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
-    padding: 0.25rem 0.75rem;
+    max-width: 16rem;
     b { font-size: 0.875rem; color: var(--slate-12); }
     span { font-size: 0.75rem; color: var(--sub); line-height: 1.4; white-space: normal; }
   }
   // 묶음 제목: 이름(굵게) · 오른쪽에 비용·시간 한 번 (줄마다 반복하지 않음)
-  &-group { display: flex; align-items: baseline; justify-content: space-between; gap: $sp-2; padding: 0.25rem 0.75rem; color: var(--sub); font-size: 0.75rem; font-weight: 600; }
-  &-has { color: var(--sub); font-size: 0.75rem; }
+  &-group { display: flex; align-items: baseline; justify-content: space-between; gap: $sp-2; color: var(--sub); font-size: 0.75rem; font-weight: 600; }
   &-free, &-cost { font-size: 0.6875rem; font-weight: 400; white-space: nowrap; }
   &-free { color: var(--green-11); }
   &-cost { color: var(--sub); }
 }
+
+// 말풍선(Tip) 안 상태 배지 — its-ui StatusBadge (1.2.0~ ref 를 넘겨 말풍선 기준이 된다). 뜻풀이가 뜬다는 표시(도움말 커서)와 아이콘 간격만 더한다
+.its-status.jobs__tipbadge, .its-status.header__info { cursor: help; }
+.its-status.jobs__tipbadge { gap: 0.25rem; }

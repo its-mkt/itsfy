@@ -1,18 +1,26 @@
 // 공용 화면 객체 — 사내 공용 라이브러리 its-ui(@its-mkt/its-ui)에 있는 것은 그것을 쓰고(체크박스·세그먼트, 2026-12-01),
-// 없는 것(접기·ReactNode 말풍선 설명)만 Radix Primitives(radix-ui) 위에 우리 모양을 입힌다. 스타일은 styles/_radix.scss
+// 없는 것(접기)만 Radix Primitives(radix-ui) 위에 우리 모양을 입힌다. 스타일은 styles/_radix.scss
 // its-ui 를 감싼 함수는 화면 코드가 쓰던 props 를 그대로 받아 넘기는 얇은 이음새다
-import type { ReactNode } from 'react';
-import { Collapsible, Tooltip } from 'radix-ui';
+import { useRef, type ReactElement, type ReactNode } from 'react';
+import { Collapsible } from 'radix-ui';
 import { ChevronRight } from 'lucide-react';
-import { Checkbox, SegmentedControl } from '@its-mkt/its-ui';
+import { Checkbox, SegmentedControl, Tip as ItsTip } from '@its-mkt/its-ui';
 
 /**
  * 접어 두는 영역 (예전 <details>/<summary>). className 은 바깥 묶음에 그대로 붙어 기존 여백 규칙(.fold · .more · .raw …)을 쓴다.
  * 제목 단추는 .sum, 펼친 내용은 .sum-body
+ * reveal: 펼치면 그 줄이 맨 위로 오게 스크롤한다 — 창 아래쪽에 있어 펼친 내용이 안 보일 때 (2026-12-30 사용자)
  */
-export function Fold({ summary, className, defaultOpen, children }: { summary: ReactNode; className?: string; defaultOpen?: boolean; children: ReactNode }) {
+export function Fold({ summary, className, defaultOpen, reveal, children }: { summary: ReactNode; className?: string; defaultOpen?: boolean; reveal?: boolean; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  const show = (open: boolean) => {
+    if (!open || !reveal) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // 내용이 그려져 높이가 늘어난 다음에
+    requestAnimationFrame(() => root.current?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' }));
+  };
   return (
-    <Collapsible.Root className={className} defaultOpen={defaultOpen}>
+    <Collapsible.Root ref={root} className={className} defaultOpen={defaultOpen} onOpenChange={show}>
       <Collapsible.Trigger className="sum">
         <ChevronRight className="sum__chev" aria-hidden="true" />
         <span>{summary}</span>
@@ -31,19 +39,12 @@ export function CheckField({ checked, onChange, children, className, disabled }:
  * 마우스를 올리거나 키보드로 초점을 주면 뜨는 설명 (예전 title 속성). children 은 초점을 받을 수 있는 요소 하나여야 한다 —
  * 단추·링크가 아니면 tabIndex={0} 을 준다. 줄바꿈(\n)은 그대로 보인다. delay = 뜨기까지 기다리는 시간(ms, 기본 250 — 뜻풀이처럼 바로 봐야 하면 0)
  */
-export function Tip({ content, children, side = 'bottom', delay = 250 }: { content: ReactNode; children: ReactNode; side?: 'top' | 'bottom' | 'left' | 'right'; delay?: number }) {
-  if (!content) return <>{children}</>;
+export function Tip({ content, children, side = 'bottom', delay = 250 }: { content: ReactNode; children: ReactElement; side?: 'top' | 'bottom' | 'left' | 'right'; delay?: number }) {
+  // its-ui Tip (Radix Tooltip, 1.2.0~) — pagefy 기본값(아래쪽·250ms)과 줄바꿈 표시(.pf-tip)만 더한다
   return (
-    <Tooltip.Provider delayDuration={delay} skipDelayDuration={150}>
-      <Tooltip.Root>
-        <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
-        <Tooltip.Portal>
-          <Tooltip.Content className="tip" side={side} sideOffset={6} collisionPadding={8}>
-            {content}
-          </Tooltip.Content>
-        </Tooltip.Portal>
-      </Tooltip.Root>
-    </Tooltip.Provider>
+    <ItsTip content={content || undefined} side={side} delay={delay} className="pf-tip">
+      {children}
+    </ItsTip>
   );
 }
 

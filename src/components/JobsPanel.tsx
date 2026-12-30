@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Spinner, TextInput, Pagination, DatePicker, ConfirmDialog, EmptyState, SortIcon } from '@its-mkt/its-ui';
-import { Dialog, DropdownMenu } from 'radix-ui';
-import { filterOn, groupLabel, listInfo, okLink, platformLabel, sameGroup, samePlatform, type Job, type JobFilter, type JobNote, type JobState, type Platform } from '../lib/jobs';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Button, Spinner, TextInput, Pagination, DatePicker, ConfirmDialog, EmptyState, Notice, StatusBadge, ActionMenu, type ActionMenuEntry, type ActionMenuItem, type ActionMenuLeafEntry, Modal, SortableTh } from '@its-mkt/its-ui';
+import { filterOn, groupLabel, listInfo, okLink, platformLabel, sameGroup, samePlatform, type Job, type JobFilter, type JobNote, type JobState, type Platform, savesToAccount } from '../lib/jobs';
+import { daysLeft, TRASH_DAYS, TRASH_SOON_DAYS } from '../lib/trashDays';
 import { CHANNEL_LABEL, boardLabel, pickBoard } from '../../shared/types';
 import { MARKETS, type Market } from '../../shared/markets';
 import { fmtBytes } from '../lib/util';
@@ -9,6 +9,7 @@ import { SHARED_ROOT, findSharedPsd } from '../lib/sharedFolder';
 import Select from './Select';
 import { addDays, toDayKey } from '../lib/dayRange';
 import { CheckField, Tip, TipWrap } from './ui';
+import { errorHelpText } from '../lib/errorHelp';
 import { ArrowLeft, ArrowRight, Check, ClipboardPaste, CopyPlus, Ellipsis, ExternalLink, FileUp, ImageOff, Lock, LockOpen, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import ImageDeleteDialog, { type DeleteAfter } from './ImageDeleteDialog';
 import JobInfoDialog from './JobInfoDialog';
@@ -57,6 +58,8 @@ interface Props {
   trash: Job[] | null;
   /** 휴지통 개수 (머리의 「휴지통 n」) */
   trashN: number;
+  /** 7일 안에 자동 삭제될 개수 */
+  trashSoon: number;
   trashLoading: boolean;
   onTrashOpen: () => void;
   onTrashClose: () => void;
@@ -88,10 +91,6 @@ const SORT_COLS: [SortKey, string, string][] = [
   ['time', '날짜', 'jtable__c-time'],
 ];
 /** 정렬 방향 화살표 (오름차순 위 · 내림차순 아래 · 정렬 안 한 칸은 위아래) — lucide 아이콘 */
-/** 정렬 방향 표시 — its-ui SortIcon (2026-12-01). 머리칸 전체는 its-ui SortableTh 가 <th onClick> 이라 키보드로 못 누르므로, 칸 안 <button> 구조는 그대로 둔다 */
-function SortArrow({ dir }: { dir: 1 | -1 | 0 }) {
-  return <SortIcon active={dir !== 0} order={dir === 1 ? 'asc' : 'desc'} />;
-}
 /** 표 날짜 칸 — 오늘 「오늘 12:16 pm」 · 어제 이전 「2026.11.25」 (2026-11-26 사용자). 정확한 시각·몇 시간 전은 마우스를 올리면 툴팁으로 */
 const dateCell = listDate;
 /** 상태 정렬 순서: 손볼 것(오류·중단) 먼저 */
@@ -203,19 +202,19 @@ function NameLine({ j }: { j: Job }) {
       {/* 쇼핑몰에 등록한 페이지가 있으면 「등록」 — 페이지 열기는 줄 끝 ⋯ 메뉴 (이름 칸 전체가 단추라 링크를 겹쳐 둘 수 없다) */}
       {linkOf(j) && (
         <Tip content={`쇼핑몰에 등록한 페이지\n${linkOf(j)}`} delay={BADGE_TIP_DELAY}>
-          <span className="badge badge--ok jobs__group jobs__tipbadge">
+          <StatusBadge level="ok" size="sm" className="jobs__group jobs__tipbadge">
             <Check className="jobs__group-ico" aria-hidden="true" />
             등록
-          </span>
+          </StatusBadge>
         </Tip>
       )}
       {/* 잠긴 작업 — 휴지통·이미지 지우기·일괄 선택이 막혀 있다 (⋯ 메뉴에서 풀기) */}
       {heldOf(j) && (
         <Tip content={'잠긴 작업\n휴지통·이미지 지우기·일괄 선택이 막혀 있습니다 (⋯ 메뉴에서 풀기)'} delay={BADGE_TIP_DELAY}>
-          <span className="badge jobs__group jobs__tipbadge">
+          <StatusBadge level="neutral" size="sm" className="jobs__group jobs__tipbadge">
             <Lock className="jobs__group-ico" aria-hidden="true" />
             잠금
-          </span>
+          </StatusBadge>
         </Tip>
       )}
     </span>
@@ -252,56 +251,44 @@ const sibling = (a: Job, b: Job) => a.fileName === b.fileName && a.fileSize === 
  * 변환 내역 줄의 「복제」(다른 판매처용) — 같은 PSD 를 고도몰·스마트스토어·쿠팡 등에 모두 올릴 때 (원래 작업은 그대로 두고 새 작업으로).
  * 같은 묶음(고도몰끼리·오픈마켓끼리)은 구조 계획을 옮겨 비용 없이, 묶음이 다르면 새 작업에서 「마크업 만들기」(Claude 1회).
  */
-function CopySub({ job, all, busy, onCopy }: { job: Job; all: Job[]; busy: boolean; onCopy: (job: Job, to: Platform) => void }) {
+function copyEntry(job: Job, all: Job[], busy: boolean, onCopy: (job: Job, to: Platform) => void): ActionMenuItem {
   const from: Platform = { channel: job.settings.channel, market: job.settings.market };
   const planned = listInfo(job).engine === 'code';
   const made = all.filter((j) => j.id !== job.id && !j.deletedAt && sibling(j, job));
-  // 하위 메뉴는 마우스를 올리자마자 연다 (Radix 기본은 잠깐 기다렸다 열려서 느리게 느껴짐). 닫기는 Radix 가 그대로 맡는다
-  const [open, setOpen] = useState(false);
-  // 「⋯」 메뉴 안의 하위 메뉴 (2026-11-25: 복제는 보조 동작이라 행 버튼 대신 ⋯ 메뉴로 옮김 — 열기는 행에 그대로)
-  return (
-    <DropdownMenu.Sub open={open} onOpenChange={setOpen}>
-      <DropdownMenu.SubTrigger className="its-action-menu-item" disabled={busy} onPointerEnter={() => !busy && setOpen(true)} aria-label={`「${job.settings.productName || job.fileName}」 다른 판매처용으로 복제`}>
-        <span className="jobs__rowmenu-ico">
-          <CopyPlus className="btn__ico" />
-          다른 판매처용으로 복제
+  // its-ui ActionMenu 하위 메뉴 (1.2.0~) — 마우스를 올리자마자 열린다. 「⋯」 메뉴 안의 보조 동작 (2026-11-25: 복제는 행 버튼 대신 ⋯ 메뉴로)
+  const sub: ActionMenuLeafEntry[] = [
+    {
+      type: 'label',
+      key: 'head',
+      label: (
+        <span className="jobs__copy-head">
+          <b>어느 판매처용으로 복제할까요?</b>
+          <span>원본({platformLabel(from)})은 그대로 둡니다.</span>
         </span>
-        <span aria-hidden="true" className="jobs__copy-arrow">›</span>
-      </DropdownMenu.SubTrigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.SubContent className="its-action-menu-pop jobs__copy" sideOffset={14} alignOffset={-8} collisionPadding={8} aria-label="복제할 판매처">
-          <div className="jobs__copy-head">
-            <b>어느 판매처용으로 복제할까요?</b>
-            <span>
-              원본({platformLabel(from)})은 그대로 둡니다.
-            </span>
-          </div>
-          <DropdownMenu.Separator className="its-menu-sep" />
-          {PLATFORMS.filter((p) => !samePlatform(p.to, from)).map((p, i, list) => {
-            const free = planned && sameGroup(p.to, from);
-            const has = made.some((j) => samePlatform(j.settings, p.to));
-            const groupStart = i === 0 || (list[i - 1].to.channel === 'openmarket') !== (p.to.channel === 'openmarket');
-            return (
-              <Fragment key={p.label}>
-                {groupStart && i > 0 && <DropdownMenu.Separator className="its-menu-sep" />}
-                {/* 비용·시간은 묶음 단위로 정해져(같은 묶음 + 구조 계획 있음 = 비용 없음) 묶음 제목에 한 번만 (2026-11-26 사용자: 줄마다 반복하지 않게) */}
-                {groupStart && (
-                  <DropdownMenu.Label className="jobs__copy-group">
-                    {groupLabel(p.to.channel)}
-                    <span className={free ? 'jobs__copy-free' : 'jobs__copy-cost'}>{free ? '바로 복제 · 비용 없음' : '새로 만들기 · 1~2분 · 비용 발생'}</span>
-                  </DropdownMenu.Label>
-                )}
-                <DropdownMenu.Item className="its-action-menu-item" onSelect={() => onCopy(job, p.to)}>
-                  <span>{p.label}</span>
-                  {has && <small className="jobs__copy-has">이미 있음</small>}
-                </DropdownMenu.Item>
-              </Fragment>
-            );
-          })}
-        </DropdownMenu.SubContent>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Sub>
-  );
+      ),
+    },
+  ];
+  PLATFORMS.filter((p) => !samePlatform(p.to, from)).forEach((p, i, list) => {
+    const free = planned && sameGroup(p.to, from);
+    const has = made.some((j) => samePlatform(j.settings, p.to));
+    const groupStart = i === 0 || (list[i - 1].to.channel === 'openmarket') !== (p.to.channel === 'openmarket');
+    // 비용·시간은 묶음 단위로 정해져(같은 묶음 + 구조 계획 있음 = 비용 없음) 묶음 제목에 한 번만 (2026-11-26 사용자: 줄마다 반복하지 않게)
+    if (groupStart) {
+      sub.push({ type: 'separator', key: `sep-${i}` });
+      sub.push({
+        type: 'label',
+        key: `group-${i}`,
+        label: (
+          <span className="jobs__copy-group">
+            {groupLabel(p.to.channel)}
+            <span className={free ? 'jobs__copy-free' : 'jobs__copy-cost'}>{free ? '바로 복제 · 비용 없음' : '새로 만들기 · 1~2분 · 비용 발생'}</span>
+          </span>
+        ),
+      });
+    }
+    sub.push({ key: p.label, label: p.label, description: has ? '이미 있음' : undefined, onSelect: () => onCopy(job, p.to) });
+  });
+  return { key: 'copy', label: '다른 판매처용으로 복제', icon: CopyPlus, disabled: busy, items: sub };
 }
 
 /**
@@ -311,86 +298,37 @@ function CopySub({ job, all, busy, onCopy }: { job: Job; all: Job[]; busy: boole
 /**
  * 줄 끝 ⋯ 메뉴. locked = 만드는 중이라 메뉴 자체를 막음 / held = 사용자가 건 잠금 (휴지통·이미지 지우기를 막고 메뉴에서 풀 수 있음)
  */
-function RowMenu({ job, locked, held, onHold, canDeleteImages, onEdit, onReplace, onDeleteImages, onTrash, copy }: { job: Job; locked: boolean; held: boolean; onHold?: (on: boolean) => void; canDeleteImages: boolean; onEdit?: () => void; onReplace?: () => void; onDeleteImages: () => void; onTrash: () => void; copy?: ReactNode }) {
+function RowMenu({ job, locked, held, onHold, canDeleteImages, onEdit, onReplace, onDeleteImages, onTrash, copy }: { job: Job; locked: boolean; held: boolean; onHold?: (on: boolean) => void; canDeleteImages: boolean; onEdit?: () => void; onReplace?: () => void; onDeleteImages: () => void; onTrash: () => void; copy?: ActionMenuItem }) {
   const name = job.settings.productName || job.fileName;
-  const heldSub = <small className="jobs__rowmenu-sub">잠긴 작업 — 먼저 잠금을 풀어 주세요</small>;
+  const autoPurge = savesToAccount();
+  const heldSub = '잠긴 작업 — 먼저 잠금을 풀어 주세요';
+  const link = linkOf(job);
+  const items: ActionMenuEntry[] = [
+    // 등록한 상품 페이지 (작업 기록 link) — 다른 사이트라 새 창으로
+    ...(link ? [{ key: 'link', label: '등록한 페이지 열기', icon: ExternalLink, href: link }] : []),
+    ...(copy ? [copy] : []),
+    ...(onEdit ? [{ key: 'edit', label: '작업 정보 편집…', description: '담당 · 메모 · 테스트', icon: Pencil, onSelect: onEdit }] : []),
+    // PSD 교체 — 디자인을 고친 PSD 로 같은 작업을 다시 만든다 (2026-11-27)
+    ...(onReplace ? [{ key: 'replace', label: 'PSD 교체…', description: '고친 PSD 로 · 설정·기록은 그대로', icon: FileUp, onSelect: onReplace }] : []),
+    // 잠금 — 실수로 지우지 않게 (휴지통·이미지 지우기·일괄 선택을 막음)
+    ...(onHold
+      ? [{ key: 'hold', label: held ? '잠금 풀기' : '잠그기', description: held ? '다시 지우거나 일괄 선택할 수 있게' : '휴지통 · 이미지 지우기 · 일괄 선택 막기', icon: held ? LockOpen : Lock, onSelect: () => onHold(!held) }]
+      : []),
+  ];
+  // 구분선은 하나만 — 안전한 것(복제·편집·잠금)과 지우는 것(이미지 지우기·휴지통) 사이
+  if (items.length) items.push({ type: 'separator', key: 'sep' });
+  if (canDeleteImages) items.push({ key: 'images', label: '이미지 서버에서 지우기…', description: held ? heldSub : undefined, icon: ImageOff, danger: true, disabled: held, onSelect: onDeleteImages });
+  items.push({ key: 'trash', label: '휴지통으로 옮기기', description: held ? heldSub : autoPurge ? `${TRASH_DAYS}일 뒤 올린 이미지까지 자동 삭제` : '휴지통에서 복원 가능', icon: Trash2, disabled: held, onSelect: onTrash });
+  // 메뉴는 its-ui ActionMenu (1.2.0~). 막혔을 때 이유를 보여 주는 말풍선은 바깥 묶음(TipWrap)이 받는다 — 비활성 단추는 마우스 이벤트를 받지 않아서
   return (
-    <DropdownMenu.Root modal={false}>
-      <TipWrap content={locked ? '만드는 중인 작업은 고치거나 지울 수 없습니다' : '더 보기 — 작업 정보 편집 · 이미지 지우기 · 휴지통으로'} disabled={locked}>
-        <DropdownMenu.Trigger asChild disabled={locked}>
-          <Button size="sm" iconOnly icon={Ellipsis} className="btn--more" aria-label={`「${name}」 더 보기`} />
-        </DropdownMenu.Trigger>
-      </TipWrap>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className="its-action-menu-pop jobs__rowmenu" align="end" sideOffset={6} collisionPadding={8}>
-          {/* 등록한 상품 페이지 (작업 기록 link) — 새 창으로 */}
-          {linkOf(job) && (
-            <DropdownMenu.Item className="its-action-menu-item" onSelect={() => window.open(linkOf(job), '_blank', 'noopener,noreferrer')}>
-              <span className="jobs__rowmenu-ico">
-                <ExternalLink className="btn__ico" />
-                등록한 페이지 열기
-              </span>
-            </DropdownMenu.Item>
-          )}
-          {copy && (
-            <>
-              {copy}
-            </>
-          )}
-          {onEdit && (
-            <>
-              <DropdownMenu.Item className="its-action-menu-item" onSelect={onEdit}>
-                <span className="jobs__rowmenu-ico">
-                  <Pencil className="btn__ico" />
-                  작업 정보 편집…
-                </span>
-                <small className="jobs__rowmenu-sub">담당 · 메모 · 테스트</small>
-              </DropdownMenu.Item>
-            </>
-          )}
-          {/* PSD 교체 — 디자인을 고친 PSD 로 같은 작업을 다시 만든다 (2026-11-27) */}
-          {onReplace && (
-            <DropdownMenu.Item className="its-action-menu-item" onSelect={onReplace}>
-              <span className="jobs__rowmenu-ico">
-                <FileUp className="btn__ico" />
-                PSD 교체…
-              </span>
-              <small className="jobs__rowmenu-sub">고친 PSD 로 · 설정·기록은 그대로</small>
-            </DropdownMenu.Item>
-          )}
-          {/* 잠금 — 실수로 지우지 않게 (휴지통·이미지 지우기·일괄 선택을 막음) */}
-          {onHold && (
-            <DropdownMenu.Item className="its-action-menu-item" onSelect={() => onHold(!held)}>
-              <span className="jobs__rowmenu-ico">
-                {held ? <LockOpen className="btn__ico" /> : <Lock className="btn__ico" />}
-                {held ? '잠금 풀기' : '잠그기'}
-              </span>
-              <small className="jobs__rowmenu-sub">{held ? '다시 지우거나 일괄 선택할 수 있게' : '휴지통 · 이미지 지우기 · 일괄 선택 막기'}</small>
-            </DropdownMenu.Item>
-          )}
-          {/* 구분선은 하나만 — 안전한 것(복제·편집·잠금)과 지우는 것(이미지 지우기·휴지통) 사이 */}
-          {(copy || onEdit || onReplace || onHold || linkOf(job)) && <DropdownMenu.Separator className="its-menu-sep" />}
-          {canDeleteImages && (
-            <>
-              <DropdownMenu.Item className="its-action-menu-item danger" disabled={held} onSelect={onDeleteImages}>
-                <span className="jobs__rowmenu-ico">
-                  <ImageOff className="btn__ico" />
-                  이미지 서버에서 지우기…
-                </span>
-                {held && heldSub}
-              </DropdownMenu.Item>
-            </>
-          )}
-          <DropdownMenu.Item className="its-action-menu-item" disabled={held} onSelect={onTrash}>
-            <span className="jobs__rowmenu-ico">
-              <Trash2 className="btn__ico" />
-              휴지통으로 옮기기
-            </span>
-            {held ? heldSub : <small className="jobs__rowmenu-sub">휴지통에서 복원 가능</small>}
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <TipWrap side="left" content={locked ? '만드는 중인 작업은 고치거나 지울 수 없습니다' : '더 보기 — 작업 정보 편집 · 이미지 지우기 · 휴지통으로'} disabled={locked}>
+      <ActionMenu
+        items={items}
+        disabled={locked}
+        aria-label={`「${name}」 더 보기`}
+        trigger={<Button size="sm" iconOnly icon={Ellipsis} className="btn--more" aria-label={`「${name}」 더 보기`} disabled={locked} />}
+      />
+    </TipWrap>
   );
 }
 
@@ -510,7 +448,7 @@ function progress(j: Job) {
 
 /** 작업 목록 — 계정(또는 이 브라우저)에 저장돼 새로고침·다른 PC 에서도 이어서 볼 수 있다 */
 export default function JobsPanel(props: Props) {
-  const { filter, onFilter, currentId, busy, account, loading, onMore, onOpen, onRemove, onView, trash, trashN, onTrashOpen, onRestore, mode, onShowAll, onGoCurrent, onCopy } = props;
+  const { filter, onFilter, currentId, busy, account, loading, onMore, onOpen, onRemove, onView, trash, trashN, trashSoon, onTrashOpen, onRestore, mode, onShowAll, onGoCurrent, onCopy } = props;
   const recent = mode === 'recent';
   // 최근 작업은 거르기 없이 읽은 목록의 앞 5건만 (거르기는 변환 내역 화면에서만 — App 이 화면에 따라 거르기를 빼고 읽는다)
   const jobs = recent ? props.jobs.slice(0, RECENT_COUNT) : props.jobs;
@@ -631,7 +569,7 @@ export default function JobsPanel(props: Props) {
             held={heldOf(j)}
             // 잠금은 작업 기록(note.locked)에 저장 — 작업 정보 편집과 같은 저장 길
             onHold={props.onEditInfo && ((on) => void props.onEditInfo!(j, { ...(j.note ?? {}), locked: on }).catch((e) => console.warn('[jobs] 잠금 저장 실패', e)))}
-            copy={onCopy && j.settings?.channel ? <CopySub job={j} all={props.jobs} busy={busy} onCopy={onCopy} /> : undefined} canDeleteImages={!!props.imageServer && listInfo(j).html} onEdit={props.onEditInfo && (() => setInfoFor(j))} onReplace={props.onReplace && !busy ? () => { setSwapFor(j); swapPicker.current?.click(); } : undefined} onDeleteImages={() => setImgDel([j])} onTrash={() => remove(j)} />
+            copy={onCopy && j.settings?.channel ? copyEntry(j, props.jobs, busy, onCopy) : undefined} canDeleteImages={!!props.imageServer && listInfo(j).html} onEdit={props.onEditInfo && (() => setInfoFor(j))} onReplace={props.onReplace && !busy ? () => { setSwapFor(j); swapPicker.current?.click(); } : undefined} onDeleteImages={() => setImgDel([j])} onTrash={() => remove(j)} />
         </span>
   );
   // 이미지 서버에서 지울 작업 — 줄 메뉴는 1개, 고른 작업 일괄은 여러 개 (같은 확인 창)
@@ -667,6 +605,7 @@ export default function JobsPanel(props: Props) {
       />
       <TrashDialog
         jobs={trashAsk}
+        auto={account}
         canImages={!!props.imageServer && !!trashAsk?.some((j) => listInfo(j).html)}
         onClose={() => setTrashAsk(null)}
         onConfirm={(withImages) => {
@@ -716,9 +655,10 @@ export default function JobsPanel(props: Props) {
               </Tip>
             )}
             {trashN > 0 && (
-              <Tip content="지운 작업 — 휴지통에서 언제든 복원할 수 있습니다">
+              <Tip content={account ? `지운 작업 — ${TRASH_DAYS}일 안에 복원할 수 있고, 그 뒤 이미지 서버에 올린 이미지까지 자동으로 영구 삭제됩니다${trashSoon ? `\n${trashSoon}개는 ${TRASH_SOON_DAYS}일 안에 삭제됩니다` : ''}` : '지운 작업 — 휴지통에서 언제든 복원할 수 있습니다'}>
               <Button type="button" size="sm" className="jobs__trash" onClick={onTrashOpen}>
                 <Trash2 className="jobs__ico" /> 휴지통 {trashN}
+                {trashSoon > 0 && <span className="jobs__soon">곧 삭제 {trashSoon}</span>}
               </Button>
               </Tip>
             )}
@@ -737,7 +677,7 @@ export default function JobsPanel(props: Props) {
       {removed && (
         <p className="jobs__undo" role="status">
           <span>
-            「{removed.name}」을(를) 휴지통으로 옮겼습니다 (휴지통에서 복원 가능).
+            「{removed.name}」을(를) 휴지통으로 옮겼습니다 ({account ? `${TRASH_DAYS}일 뒤 이미지 서버에 올린 이미지까지 자동 영구 삭제` : '휴지통에서 복원 가능'}).
           </span>
           <Button
             type="button"
@@ -821,16 +761,17 @@ export default function JobsPanel(props: Props) {
                     {label}
                   </th>
                 ) : (
-                  <th key={key} className={cls} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-                    <button
-                      type="button"
-                      className={`jtable__sort${sort.key === key ? ' is-on' : ''}`}
-                      onClick={() => setSort((v) => (v.key === key ? { key, dir: v.dir === 1 ? -1 : 1 } : { key, dir: key === 'time' ? -1 : 1 }))}
-                    >
-                      {label}
-                      <span className="jtable__arrow" aria-hidden="true"><SortArrow dir={sort.key === key ? sort.dir : 0} /></span>
-                    </button>
-                  </th>
+                  // 정렬 머리칸 — its-ui SortableTh (1.2.0~ 칸 안 정렬 버튼으로 Tab → Enter 정렬, aria-sort)
+                  <SortableTh
+                    key={key}
+                    className={cls}
+                    sortKey={key}
+                    activeKey={sort.key}
+                    order={sort.dir === 1 ? 'asc' : 'desc'}
+                    onSort={(k) => setSort((v) => (v.key === k ? { key: k, dir: v.dir === 1 ? -1 : 1 } : { key: k, dir: k === 'time' ? -1 : 1 }))}
+                  >
+                    {label}
+                  </SortableTh>
                 ))}
                 <th className="jtable__c-prog">섹션</th>
                 <th className="jtable__c-acts"><span className="sr-only">작업</span></th>
@@ -860,7 +801,7 @@ export default function JobsPanel(props: Props) {
                           const go = openOf(j, cur);
                           return (
                             <>
-                            <Tip content={j.error}>
+                            <Tip content={errorHelpText(j.error)}>
                               {go ? (
                                 <button type="button" className="jobs__name jobs__name--go" onClick={go}>
                                   {body}
@@ -955,11 +896,11 @@ export default function JobsPanel(props: Props) {
 }
 
 /**
- * 휴지통 — 변환 내역과 같은 표 (2026-11-26 사용자). 기간이 지나도 저절로 지우지 않는다.
+ * 휴지통 — 변환 내역과 같은 표 (2026-11-26 사용자). 30일 지나면 이미지와 함께 자동으로 영구 삭제 (lib/trash.ts, 2026-12-30 사용자).
  * 줄마다 복원 · 영구 삭제, 체크박스로 여러 개를 골라 한꺼번에. 영구 삭제는 확인 창을 거친다 —
  * 이미지 서버가 있고 결과가 있는 작업이면 이미지 지우기 창(살아 있는 작업이 쓰는 파일 제외·쇼핑몰 확인)을 거치고, 「이미지는 남기고 기록만 영구 삭제」도 고를 수 있다
  */
-function TrashView({ trash, trashLoading, trashN, busy, onTrashClose, onRestore, onPurge, imageServer }: Props & { trash: Job[] }) {
+function TrashView({ trash, trashLoading, trashN, busy, onTrashClose, onRestore, onPurge, imageServer, account }: Props & { trash: Job[] }) {
   const [sel, setSel] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     setSel((s) => {
@@ -1009,7 +950,7 @@ function TrashView({ trash, trashLoading, trashN, busy, onTrashClose, onRestore,
       />
       <div className="jobs__head">
         <h2 className="panel__title">
-          <Trash2 className="jobs__ico" /> 휴지통 <small>영구 삭제하기 전까지 남아 있습니다</small>
+          <Trash2 className="jobs__ico" /> 휴지통 <small>{account ? `${TRASH_DAYS}일 지나면 작업 기록과 이미지 서버의 이미지가 자동으로 영구 삭제됩니다` : '영구 삭제하기 전까지 남아 있습니다'}</small>
           {trashLoading && (
             <span className="jobs__loading" role="status">
               <Spinner size="sm" label={null} /> 불러오는 중…
@@ -1024,10 +965,19 @@ function TrashView({ trash, trashLoading, trashN, busy, onTrashClose, onRestore,
       {!trash.length && !trashLoading && <EmptyState className="jobs__empty" message="휴지통이 비었습니다." />}
       {/* 영구 삭제 = 이미지 서버 정리까지 — 누르기 전에 알 수 있게 (2026-11-26 사용자) */}
       {imageServer && trash.length > 0 && (
-        <p className="jobs__trash-note" role="note">
-          {/* its-ui Notice 는 warn 이면 role="alert"(나올 때마다 경고로 읽힘)라, 늘 떠 있는 안내는 같은 색의 문단(role="note")으로 둔다 */}
-          <b>영구 삭제하면 이미지 서버에 올린 이미지도 함께 지웁니다.</b> 지우기 전에 지울 이미지를 확인하는 창이 뜨고, 쇼핑몰 페이지가 아직 쓰고 있으면 「이미지는 남기고 기록만 영구 삭제」를 고르세요.
-        </p>
+        <Notice tone="warn" role="note" className="jobs__trash-note">
+          {/* 늘 떠 있는 안내라 role="note" — 경고(alert)처럼 나올 때마다 읽히지 않게 */}
+          {account ? (
+            <>
+              <b>{TRASH_DAYS}일이 지나면 이미지 서버에 올린 이미지까지 자동으로 지웁니다.</b> 쇼핑몰 페이지가 아직 쓰고 있는 작업은 그 전에 복원하세요. 직접 영구 삭제할 때는
+            </>
+          ) : (
+            <>
+              <b>영구 삭제하면 이미지 서버에 올린 이미지도 함께 지웁니다.</b> 지우기 전에
+            </>
+          )}{' '}
+          지울 이미지를 확인하는 창이 뜨고, 쇼핑몰 페이지가 아직 쓰고 있으면 「이미지는 남기고 기록만 영구 삭제」를 고르세요.
+        </Notice>
       )}
       {sel.size > 0 && (
         <div className="jtable__bulk" role="toolbar" aria-label="고른 작업">
@@ -1064,6 +1014,7 @@ function TrashView({ trash, trashLoading, trashN, busy, onTrashClose, onRestore,
                 <th className="jtable__c-ch">판매처</th>
                 <th className="jtable__c-who">담당</th>
                 <th className="jtable__c-time">지운 때</th>
+                {account && <th className="jtable__c-time">자동 삭제</th>}
                 <th className="jtable__c-acts">
                   <span className="sr-only">작업</span>
                 </th>
@@ -1101,6 +1052,11 @@ function TrashView({ trash, trashLoading, trashN, busy, onTrashClose, onRestore,
                       ''
                     )}
                   </td>
+                  {account && (
+                    <td className="jtable__c-time">
+                      <LeftDays at={j.deletedAt} />
+                    </td>
+                  )}
                   <td className="jtable__c-acts">
                     <span className="jobs__acts">
                       {/* 복원 = 주 동작(연한 파랑, 목록의 「열기」와 같은 모양) · 영구 삭제 = 보조(회색) — 확인 창을 거친다 */}
@@ -1121,6 +1077,17 @@ function TrashView({ trash, trashLoading, trashN, busy, onTrashClose, onRestore,
         </div>
       )}
     </section>
+  );
+}
+
+/** 자동 삭제까지 남은 날 — 7일 이하면 강조. 0일인데 남아 있으면 이미지를 못 지운 등으로 미뤄진 것 */
+function LeftDays({ at }: { at?: number }) {
+  const d = daysLeft(at);
+  if (d > 0) return <span className={d <= TRASH_SOON_DAYS ? 'jobs__soon' : undefined}>{d}일 남음</span>;
+  return (
+    <Tip content={'Pagefy 를 다시 열 때 자동으로 삭제합니다.\n계속 남아 있으면 이미지를 자동으로 지우지 못한 것이니 「영구 삭제」로 직접 지워 주세요.'}>
+      <span className="jobs__soon" tabIndex={0}>삭제 대기</span>
+    </Tip>
   );
 }
 
@@ -1150,7 +1117,7 @@ function Pager({ page, total, size, more, loading, onPage }: { page: number; tot
   return (
     <div className="jobs__pager" aria-busy={loading || undefined}>
       {pages !== undefined ? (
-        <Pagination page={page + 1} totalPages={pages} onChange={(p) => !loading && p - 1 !== page && onPage(p - 1)} />
+        <Pagination aria-label="변환 이력 페이지" disabled={loading} page={page + 1} totalPages={pages} onChange={(p) => p - 1 !== page && onPage(p - 1)} />
       ) : (
         <nav className="jobs__pager-nav" aria-label="변환 이력 페이지">
           <Button size="sm" icon={ArrowLeft} disabled={loading || page === 0} onClick={() => onPage(page - 1)} aria-label="이전 페이지">
@@ -1170,40 +1137,37 @@ function Pager({ page, total, size, more, loading, onPage }: { page: number; tot
  * 휴지통으로 옮기기 확인 창 — 「이미지 서버 파일도 지우기」(기본 꺼짐). 고르면 이미지 지우기 창(같은 폴더를 쓰는 작업 제외·쇼핑몰 경고)을 거쳐 휴지통으로.
  * 작업은 휴지통에서 되돌릴 수 있지만 지운 이미지는 되돌릴 수 없다
  */
-function TrashDialog({ jobs, canImages, onClose, onConfirm }: { jobs: Job[] | null; canImages: boolean; onClose: () => void; onConfirm: (withImages: boolean) => void }) {
+function TrashDialog({ jobs, auto, canImages, onClose, onConfirm }: { jobs: Job[] | null; auto: boolean; canImages: boolean; onClose: () => void; onConfirm: (withImages: boolean) => void }) {
   const [withImages, setWithImages] = useState(false);
   useEffect(() => {
     if (jobs) setWithImages(false);
   }, [jobs]);
   const name = !jobs?.length ? '' : jobs.length === 1 ? jobs[0].settings.productName || jobs[0].fileName : `고른 작업 ${jobs.length}개`;
   return (
-    <Dialog.Root open={!!jobs?.length} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="its-modal-backdrop its-dialog-backdrop" />
-        <Dialog.Content className="its-modal its-dialog trashask">
-          <Dialog.Title className="its-modal-title">휴지통으로 옮기기</Dialog.Title>
-          <Dialog.Description className="dlg__sub">{name}</Dialog.Description>
-          <p className="hint">휴지통에서 언제든 되돌릴 수 있습니다. 영구 삭제는 휴지통에서 직접 합니다.</p>
+    // 창은 its-ui Modal (1.2.0~ Radix Dialog)
+    <Modal open={!!jobs?.length} onClose={onClose} size="lg" className="pf-dialog trashask" title="휴지통으로 옮기기" description={name}>
+          <p className="hint">{auto ? `${TRASH_DAYS}일 안에는 휴지통에서 되돌릴 수 있고, 그 뒤에는 작업 기록과 이미지 서버에 올린 이미지가 자동으로 영구 삭제됩니다.` : '휴지통에서 언제든 되돌릴 수 있습니다. 영구 삭제는 휴지통에서 직접 합니다.'}</p>
+          {auto && !!jobs?.some((j) => j.uploadedAt) && (
+            <Notice tone="warn" role="note" className="jobs__trash-note">
+              <b>이미지 서버에 올린 작업입니다. {TRASH_DAYS}일 뒤 이미지도 지워집니다.</b> 쇼핑몰에서 쓰고 있는 페이지라면 그림이 빈칸이 되니 휴지통으로 옮기지 마세요.
+            </Notice>
+          )}
           {canImages && (
             <div className="trashask__img">
               <CheckField checked={withImages} onChange={setWithImages}>
-                이미지 서버 파일도 지우기
+                {auto ? '이미지 서버 파일은 지금 바로 지우기' : '이미지 서버 파일도 지우기'}
               </CheckField>
               <small className="hint">지운 이미지는 되돌릴 수 없고, 쇼핑몰에 붙여넣은 페이지는 그림이 빈칸이 됩니다. 다음 창에서 지울 이미지를 확인합니다.</small>
             </div>
           )}
           <div className="dlg__actions">
+            <Button type="button" size="sm" onClick={onClose}>
+                취소
+            </Button>
             <Button type="button" size="sm" variant={withImages ? 'danger' : 'primary'} onClick={() => onConfirm(withImages)}>
               {withImages ? '다음: 지울 이미지 확인' : '휴지통으로 옮기기'}
             </Button>
-            <Dialog.Close asChild>
-              <Button type="button" size="sm">
-                취소
-              </Button>
-            </Dialog.Close>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </Modal>
   );
 }

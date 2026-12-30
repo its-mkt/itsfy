@@ -2,6 +2,7 @@
 // 이 제품 결과가 붙은 상품이면 그 주소를 작업 기록(link)에 남겨 변환 내역에 「등록됨」으로 보인다. 상품번호는 이 브라우저에도 기억한다
 import { useEffect, useRef, useState } from 'react';
 import { Button, TextInput, StatusBadge, type StatusLevel } from '@its-mkt/its-ui';
+import ErrorHelpBox from './ErrorHelpBox';
 import { fetchGodoGoods } from '../lib/api';
 import { Tip } from './ui';
 import { compareGodo, goodsNoOf, rememberGoodsNo, rememberedGoodsNo, type GodoCheck } from '../lib/godoCheck';
@@ -95,7 +96,7 @@ export default function GodoCheckBox({ html, folder, link, onLink }: Props) {
         </Button>
         {st && <StatusBadge level={st.tone} size="sm">{st.label}</StatusBadge>}
       </div>
-      {error && <p className="msg msg--error godo__msg" role="alert">{error}</p>}
+      {error && <ErrorHelpBox error={error} className="godo__msg" />}
       {check && g && (
         <div className="godo__info">
           <span>

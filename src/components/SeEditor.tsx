@@ -280,7 +280,6 @@ export function SeToolbar({ api, enabled, active, onGoEditor, common = false, hi
         <>
           <Select<string>
             size="sm"
-            layered
             className="edsim__pick"
             aria-label="글꼴"
             disabled={!enabled}

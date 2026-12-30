@@ -1,7 +1,7 @@
 // 로그인 — 회사 계정(광고 인사이트와 같은 계정). 가입·승인 요청·비밀번호 찾기는 광고 인사이트 화면에서 한다
 import { useEffect, useState } from 'react';
-import { Dialog } from 'radix-ui';
-import { Button, TextInput, ButtonLink } from '@its-mkt/its-ui';
+import { Button, TextInput, ButtonLink, Modal } from '@its-mkt/its-ui';
+import ErrorHelpBox from './ErrorHelpBox';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, toLoginEmail, type Role } from '../lib/supabase';
 import { Check, Lock } from 'lucide-react';
@@ -30,7 +30,7 @@ export default function LoginPanel({ session, role }: { session: Session | null;
     setErr(null);
     const { error } = await supabase.auth.signInWithPassword({ email: toLoginEmail(id), password: pw });
     setBusy(false);
-    if (error) setErr(/invalid/i.test(error.message) ? '아이디 또는 비밀번호가 맞지 않습니다. 비밀번호를 잊었으면 계정 관리 화면에서 찾을 수 있습니다.' : `로그인하지 못했습니다: ${error.message}`);
+    if (error) setErr(/invalid/i.test(error.message) ? '아이디 또는 비밀번호가 맞지 않습니다. 다시 확인해 입력하세요. 비밀번호를 잊었으면 아래 「비밀번호를 잊으셨나요?」를 누르세요.' : `로그인하지 못했습니다: ${error.message}`);
   }
 
   if (session) {
@@ -39,8 +39,8 @@ export default function LoginPanel({ session, role }: { session: Session | null;
       <GateShell icon={<Lock />} title={m.msg} desc={m.next}>
         <div className="gate__actions">
           <span className="gate__account">{session.user.email}</span>
-          {m.go && <ButtonLink variant="primary" href={ACCOUNT_URL} target="_self">{m.go}</ButtonLink>}
           <Button  onClick={() => supabase.auth.signOut()}>로그아웃</Button>
+          {m.go && <ButtonLink variant="primary" href={ACCOUNT_URL} target="_self">{m.go}</ButtonLink>}
         </div>
       </GateShell>
     );
@@ -57,7 +57,7 @@ export default function LoginPanel({ session, role }: { session: Session | null;
           <span>비밀번호 <em className="req" title="필수 입력">*</em></span>
           <TextInput className={`gate__input${err ? ' is-err' : ''}`} type="password" name="password" placeholder="비밀번호" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required aria-required="true" />
         </label>
-        {err && <p className="gate__error" role="alert">{err}</p>}
+        {err && <ErrorHelpBox error={err} />}
         <Button type="submit" variant="primary" className="gate__submit" loading={busy}>{busy ? '확인 중...' : '로그인'}</Button>
       </form>
       {/* 비밀번호 찾기·가입은 광고 인사이트 접속 화면에서 (?reset=1 = 비밀번호 찾기로 바로 열림) */}
@@ -85,16 +85,24 @@ export function AccessChecking() {
     return () => window.clearTimeout(t);
   }, []);
   return (
-    // open 만 주고 onOpenChange 가 없어 Esc·바깥 클릭으로 닫히지 않는다
-    <Dialog.Root open>
-      <Dialog.Portal>
-        <Dialog.Overlay className="its-modal-backdrop its-dialog-backdrop access-checking__overlay" />
-        <Dialog.Content className="its-modal its-dialog access-checking">
-          <div className="gate__icon access-checking__icon">
-            <Lock aria-hidden="true" />
-          </div>
-          <Dialog.Title className="its-modal-title">접속 권한을 확인하고 있습니다</Dialog.Title>
-          <Dialog.Description className="gate__desc" role="status">
+    // 창은 its-ui Modal (1.2.0~ Radix Dialog). dismissible=false — 닫기 단추·Esc·바깥 클릭으로 닫히지 않는다.
+    // 자물쇠 그림은 제목 위에 두려고 제목 안에 넣는다 (화면 읽기에서는 숨김)
+    <Modal
+      open
+      onClose={() => {}}
+      dismissible={false}
+      className="access-checking"
+      backdropClassName="access-checking__overlay"
+      title={
+        <>
+          <span className="gate__icon access-checking__icon" aria-hidden="true">
+            <Lock />
+          </span>
+          접속 권한을 확인하고 있습니다
+        </>
+      }
+      description={
+        <span className="gate__desc" role="status">
             {slow ? (
               <>
                 평소보다 오래 걸리고 있습니다.
@@ -108,15 +116,15 @@ export function AccessChecking() {
                 잠시만 기다려 주세요.
               </>
             )}
-          </Dialog.Description>
+        </span>
+      }
+    >
           {slow && (
             <Button variant="primary" className="access-checking__reload" onClick={() => window.location.reload()}>
               새로고침
             </Button>
           )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </Modal>
   );
 }
 

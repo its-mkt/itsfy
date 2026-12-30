@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Spinner, Textarea, StatusBadge } from '@its-mkt/its-ui';
+import ErrorHelpBox from './ErrorHelpBox';
 import { Tabs } from 'radix-ui';
 import { godoMaxWidth } from '../../shared/width';
 import { marketWidth } from '../../shared/markets';
@@ -18,6 +19,7 @@ import { buildZip, download, fmtBytes } from '../lib/util';
 import { IMAGE_MAX_BYTES } from '../lib/imageLimits';
 import { CHANNEL_DIR, SHARED_ROOT, canSaveToFolder, saveZipToShared, getSharedRoot, planSave, rememberedRootName, safeFolderName, saveToShared, type SaveResult } from '../lib/sharedFolder';
 import { CheckField, Fold, Seg, Tip, TipWrap } from './ui';
+import { errorHelpText } from '../lib/errorHelp';
 import Elapsed from './Elapsed';
 import { Check as CheckMark, ChevronRight, Eye, ImagePlus, RefreshCw, RotateCw, Undo2, X } from 'lucide-react';
 import { addShots, type Shot } from '../lib/revisionImages';
@@ -387,8 +389,7 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
       )}
 
       {run.phase === 'error' && (
-        <div className="progress-error">
-          <p className="msg msg--error progress-error__msg">{run.error || '만드는 중 문제가 생겼습니다.'}</p>
+        <ErrorHelpBox error={run.error || '만드는 중 문제가 생겼습니다.'} title="마크업을 만들지 못했습니다">
           {/* 이어서 만들 수 있으면 그게 먼저 (끝난 섹션을 살림). 서버 연결 실패면 같은 설정으로 「다시 시도」 */}
           {onResume ? (
             <div className="actions">
@@ -405,7 +406,7 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
               </div>
             )
           )}
-        </div>
+        </ErrorHelpBox>
       )}
 
       {(running || run.phase === 'error') && (
@@ -413,7 +414,7 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
           {run.sections.length > 0 && (
             <ul className="secs">
               {run.sections.map((s) => (
-                <Tip key={s.id} content={s.error}>
+                <Tip key={s.id} content={errorHelpText(s.error)}>
                 <li className={`sec sec--${s.state}`}>
                   <b>{s.id}</b> {s.name} <small>{STATE_LABEL[s.state]}{s.state === 'run' && s.chars ? ` · ${s.chars.toLocaleString()}자` : ''}</small>
                 </li>
@@ -521,14 +522,14 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
                   )}
                   {!noPsd && gate !== 'ready' && (
                     <div className="gstep__actions">
+                      <Button size="sm" onClick={() => document.getElementById('pf-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                        검토 내용 보기
+                      </Button>
                       {canAutoFix && (
                         <Button variant="primary" size="sm" disabled={running} onClick={onAutoFix}>
                           문제 자동 수정 ({fixable.length}건)
                         </Button>
                       )}
-                      <Button size="sm" onClick={() => document.getElementById('pf-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-                        검토 내용 보기
-                      </Button>
                     </div>
                   )}
                   {canAutoFix && (
@@ -547,6 +548,16 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
                   <p className="gstep__title"><span>{noPsd ? 'HTML 복사' : '이미지 올리고 HTML 복사'}{locked && <small> · 1단계를 마치면 눌립니다</small>}</span></p>
             <div className="getit__main">
               <div className="getit__btns">
+              {/* 붙여넣기 전에 — 에디터 미리보기 모달에 지금 결과를 불러 연다.
+                  예전엔 안내 글 아래 글자 링크라 설명처럼 묻혀서(2026-11-25 의견) 복사 버튼 옆 보조 버튼으로. 복사가 막혀 있어도(이미지 올리기 전) 미리 볼 수 있다 */}
+              {onOpenTester && (
+                <TipWrap disabled={!result.parsed.html} content="붙여넣기 전에, 쇼핑몰 에디터가 저장하면서 이 HTML을 어떻게 바꾸는지 미리 봅니다">
+                  <Button type="button" className="getit__tester" disabled={!result.parsed.html} onClick={onOpenTester}>
+                    <Eye className="btn__ico" />
+                    에디터 미리보기
+                  </Button>
+                </TipWrap>
+              )}
               <Button
                 variant={(noPsd || autoUpload || imgReady) && gate !== 'busy' && !locked ? 'primary' : undefined}
                 className="getit__copy"
@@ -564,16 +575,6 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
                   autoUpload && upload!.phase !== 'done' ? '이미지 올리고 HTML 복사' : 'HTML 복사'
                 )}
               </Button>
-              {/* 붙여넣기 전에 — 에디터 미리보기 모달에 지금 결과를 불러 연다.
-                  예전엔 안내 글 아래 글자 링크라 설명처럼 묻혀서(2026-11-25 의견) 복사 버튼 옆 보조 버튼으로. 복사가 막혀 있어도(이미지 올리기 전) 미리 볼 수 있다 */}
-              {onOpenTester && (
-                <TipWrap disabled={!result.parsed.html} content="붙여넣기 전에, 쇼핑몰 에디터가 저장하면서 이 HTML을 어떻게 바꾸는지 미리 봅니다">
-                  <Button type="button" className="getit__tester" disabled={!result.parsed.html} onClick={onOpenTester}>
-                    <Eye className="btn__ico" />
-                    에디터 미리보기
-                  </Button>
-                </TipWrap>
-              )}
               </div>
               <p className="getit__paste">
                 <span className="getit__where">
@@ -645,8 +646,8 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
                   <span>예전 이미지는 서버에 백업해 두고, 올린 뒤 「잘못 올렸으면 되돌리기」로 되돌릴 수 있습니다.</span>
                   {!!upload!.unused && <span>이 HTML 이 쓰지 않는 서버 파일 {upload!.unused}개는 지우지 않고 그대로 둡니다.</span>}
                   <span className="getit__undo-actions">
-                    <Button size="sm" variant="primary" onClick={() => copyHtml(true)}>덮어쓰고 HTML 복사</Button>
                     <Button size="sm" onClick={onUploadReset}>취소</Button>
+                    <Button size="sm" variant="primary" onClick={() => copyHtml(true)}>덮어쓰고 HTML 복사</Button>
                   </span>
                 </div>
               );
@@ -664,8 +665,8 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
                   이 HTML 은 아직 쇼핑몰에 붙여넣지 않았습니다
                 </CheckField>
                 <span className="getit__undo-actions">
-                  <Button size="sm" variant="danger" disabled={!undoSure} onClick={() => { setUndoAsk(false); onUndoUpload(); }}>되돌리기</Button>
                   <Button size="sm" onClick={() => setUndoAsk(false)}>취소</Button>
+                  <Button size="sm" variant="danger" disabled={!undoSure} onClick={() => { setUndoAsk(false); onUndoUpload(); }}>되돌리기</Button>
                 </span>
               </div>
               );
@@ -703,7 +704,7 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
                     {manualTools}
                   </Fold>
                 )}
-                {zipError && <p className="msg msg--error" role="alert">{zipError}</p>}
+                {zipError && <ErrorHelpBox error={zipError} />}
               </div>
             )}
           </div>
@@ -741,6 +742,9 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
                 <span className="fixit__state">{dirty ? '저장하지 않은 고침이 있습니다' : edited !== null ? '저장한 고침이 복사에 쓰입니다' : '고친 내용 없음 — 만든 결과 그대로 복사합니다'}</span>
                 {dirty && (
                   <>
+                    <Button type="button" size="sm" onClick={dropDraft}>
+                      변경점 되돌리기
+                    </Button>
                     <Button type="button" size="sm" variant="primary" disabled={!onSaveEdit} onClick={() => {
                         const s = safeFor(draft ?? '');
                         onSaveEdit?.(s.html === original ? null : s.html);
@@ -748,9 +752,6 @@ export default function ResultPanel({ run, result, loaded, noPsd, revisionCount,
                         setDraft(null);
                       }}>
                       저장
-                    </Button>
-                    <Button type="button" size="sm" onClick={dropDraft}>
-                      변경점 되돌리기
                     </Button>
                   </>
                 )}
@@ -1036,11 +1037,14 @@ function PlainPreview({ html }: { html: string }) {
 /** 자동 업로드가 막혔을 때만 보이는 안내 — 실패 이유 (진행 상황은 복사 버튼에 표시) */
 function UploadStatus({ upload: u }: { upload: UploadState }) {
   return (
-    <span className="upbox">
-      <span className="msg msg--error" role="alert">{u.message}{u.message?.startsWith('되돌리기') ? '' : ' — 「이미지 올리고 HTML 복사」를 다시 누르면 이어서 올립니다. (HTML 은 복사되지 않았습니다)'}</span>
+    <div className="upbox">
+      <ErrorHelpBox
+        error={u.message || '업로드 실패'}
+        {...(u.message?.startsWith('되돌리기') ? {} : { retry: '「이미지 올리고 HTML 복사」를 다시 누르면 이어서 올립니다.', note: 'HTML 은 복사되지 않았습니다.' })}
+      />
       {u.bad?.length ? <span className="msg msg--error" role="alert">열리지 않는 이미지: {u.bad.map((b) => `${b.file}(${b.status || '응답 없음'})`).join(', ')}</span> : null}
       <small className="hint">같은 이름 이미지는 안내에서 확인한 뒤에만 덮어씁니다 (예전 이미지는 서버에 백업).</small>
-    </span>
+    </div>
   );
 }
 
@@ -1143,9 +1147,9 @@ function SharedSave({ result, loaded, onSaved, primary, label = '공유 폴더�
             <b>{st.path}</b> 에 있는 <b>{folder}.html</b> 이 지금 결과와 다릅니다. 새 것으로 바꿀까요? (공유 폴더 HTML 은 보관용이라 쇼핑몰에는 영향이 없습니다)
           </span>
           <span className="shared__actions">
-            <Button size="sm" variant="primary" onClick={() => write(st.root, true)}>새 HTML 로 바꾸기</Button>
-            <Button size="sm" onClick={() => write(st.root, false)}>HTML 은 그대로 두고 나머지만 저장</Button>
             <Button size="sm" onClick={() => setSt({ s: 'idle' })}>취소</Button>
+            <Button size="sm" onClick={() => write(st.root, false)}>HTML 은 그대로 두고 나머지만 저장</Button>
+            <Button size="sm" variant="primary" onClick={() => write(st.root, true)}>새 HTML 로 바꾸기</Button>
           </span>
         </div>
       )}
@@ -1160,7 +1164,7 @@ function SharedSave({ result, loaded, onSaved, primary, label = '공유 폴더�
           {st.r.psd === 'exists' && <> · PSD 는 이미 있어 복사 안 함</>}
         </p>
       )}
-      {st.s === 'error' && <p className="msg msg--error" role="alert">{st.msg}</p>}
+      {st.s === 'error' && <ErrorHelpBox error={st.msg} />}
     </div>
   );
 }
@@ -1241,11 +1245,11 @@ function ManualSteps(p: {
                   저장 창이 열리면 공유 폴더(<code>{p.folder.split('\\').slice(-2).join('\\')}</code>)에 저장하고 풉니다. <code>img</code> 폴더에 이미지 {p.count}장이 있습니다.
                 </span>
                 <div className="msteps__act">
-                  <Button size="sm" variant={now === 1 ? 'primary' : undefined} loading={p.zipping} onClick={p.onZip}>
-                    {p.zipping ? 'zip 만드는 중…' : p.zipDone ? 'zip 다시 받기' : 'zip 저장하기'}
-                  </Button>
                   <Button type="button" size="sm" onClick={p.onCopyFolder}>
                     {p.folderCopied ? '복사됨 — 탐색기 주소창에 붙여넣으세요' : '공유 폴더 주소 복사'}
+                  </Button>
+                  <Button size="sm" variant={now === 1 ? 'primary' : undefined} loading={p.zipping} onClick={p.onZip}>
+                    {p.zipping ? 'zip 만드는 중…' : p.zipDone ? 'zip 다시 받기' : 'zip 저장하기'}
                   </Button>
                 </div>
               </>

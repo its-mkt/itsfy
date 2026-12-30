@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Plus } from 'lucide-react';
-import { Button, StatusBadge, HeaderNav } from '@its-mkt/its-ui';
+import { Button, StatusBadge, HeaderNav, type StatusLevel } from '@its-mkt/its-ui';
 import type { HealthInfo } from '../../shared/types';
 import { BUDGET_WARN_RATIO, type BudgetInfo } from '../../shared/ops';
 import { CLOUD } from '../lib/api';
@@ -96,7 +96,7 @@ export default function Header({ health, error, user, onLogout, onNewPsd, newPsd
         {/* 담당자에게는 문제가 있을 때만 눈에 띄게. 평소에는 규칙 수정 시각만 흐리게 (모델 등 자세한 값은 마우스를 올리면) */}
         {health?.mock && <StatusBadge level="warn" size="sm">MOCK 모드 (Claude 호출 안 함)</StatusBadge>}
         {health && !health.mock && !health.hasKey && <StatusBadge level="error" size="sm">{CLOUD ? "API 키 미등록 (Supabase 비밀값)" : "API 키 없음 (.env)"}</StatusBadge>}
-        {health && !CLOUD && health.rules.fallback && <Tip content={health.rules.source}><span className="badge badge--warn" tabIndex={0}>규칙: 공유 폴더 접근 불가 → 로컬 사본</span></Tip>}
+        {health && !CLOUD && health.rules.fallback && <Tip content={health.rules.source}><StatusBadge level="warn" size="sm" tabIndex={0}>규칙: 공유 폴더 접근 불가 → 로컬 사본</StatusBadge></Tip>}
         {/* 쓰는 Claude 모델·생각 깊이(effort)와 이번 달 남은 한도를 한 칩에 (2026-11-27 사용자: 따로 두지 말고 합치고 글자 강약으로만 구분).
             남은 한도 = Pagefy 월 상한 대비 이번 달 사용액 (Anthropic 계정 잔액이 아님). 규칙 출처·수정 시각·사용액은 마우스를 올리면 */}
         {health && <StatusChip health={health} rulesLabel={rulesLabel} />}
@@ -166,12 +166,12 @@ function StatusChip({ health, rulesLabel }: { health: HealthInfo; rulesLabel: st
   const effort = health.planEffort ?? health.effort;
   const left = b ? Math.max(0, b.capUsd - b.spentUsd) : 0;
   const ratio = b && b.capUsd > 0 ? b.spentUsd / b.capUsd : 1;
-  const tone = !b ? '' : b.blocked ? 'badge--error' : ratio >= BUDGET_WARN_RATIO ? 'badge--warn' : '';
+  const tone: StatusLevel = !b ? 'neutral' : b.blocked ? 'error' : ratio >= BUDGET_WARN_RATIO ? 'warn' : 'neutral';
   const updated = health.rules.updatedAt ? ` · ${new Date(health.rules.updatedAt).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })} 수정본` : '';
   const tip = [showModel && `구조 계획: ${health.model} · effort ${effort}\n${rulesLabel} (${health.rules.source})${updated}`, b && budgetTip(b)].filter(Boolean).join('\n\n');
   return (
     <Tip content={tip}>
-      <span className={`badge header__info ${tone}`} tabIndex={0}>
+      <StatusBadge level={tone} size="sm" className="header__info" tabIndex={0}>
         {showModel && (
           <span>
             <span className="header__info-k">Claude</span> <b className="header__info-v">{modelLabel(health.model)}</b> <span className="header__info-k">· {effort}</span>
@@ -188,7 +188,7 @@ function StatusChip({ health, rulesLabel }: { health: HealthInfo; rulesLabel: st
               <span className="header__info-k">남은 한도</span> <b className="header__info-v">{usd(left)}</b> <span className="header__info-k">/ {usd(b.capUsd)}</span>
             </span>
           ))}
-      </span>
+      </StatusBadge>
     </Tip>
   );
 }

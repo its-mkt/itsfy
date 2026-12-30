@@ -12,9 +12,12 @@ import { assembleHtml, assembleReport, type SectionOut } from './lib/assemble';
 import { generateMarkup, keepMap } from './lib/codegen';
 import { measureTexts } from './lib/lsAdjust';
 import { checkLayout, type LayoutResult } from './lib/layoutCheck';
-import { PsdWorker } from './lib/psd/client';
+import { PsdOpenError, PsdWorker } from './lib/psd/client';
+import { psdErrorHelp } from './lib/psd/readError';
+import type { ErrorHelp } from './lib/errorHelp';
 import { SLUG_BLOCK, fmtBytes, kstDate, productNameFromFile, readLocal, todayRev, toSlug, writeLocal } from './lib/util';
-import { busyJobIds, deleteJob, editBase, filterOn, fileKeyOf, findJobsWithHtml, savedEditFor, fullJob, jobById, jobBySlug, listInfo, listTrash, markInterruptedLocal, trashCount, trashJob, untrashJob, getFile, listJobsPage, markInterrupted, prune, putJob, requestPersist, forkJob, jobsForProduct, replacePsdJob, sameFile, sameGroup, sameMeta, samePlatform, saveFile, saveJobNote, sameNote, setUploaded, settingsToSave, platformMoved, platformLabel, savesToAccount, touchRunning, type Job, type JobFilter, type JobNote, type Platform, type PrevPlan } from './lib/jobs';
+import { busyJobIds, deleteJob, editBase, filterOn, fileKeyOf, findJobsWithHtml, savedEditFor, fullJob, jobById, jobBySlug, listInfo, listTrash, markInterruptedLocal, trashCount, trashSoonCount, trashJob, untrashJob, getFile, listJobsPage, markInterrupted, prune, putJob, requestPersist, forkJob, jobsForProduct, replacePsdJob, sameFile, sameGroup, sameMeta, samePlatform, saveFile, saveJobNote, sameNote, setUploaded, settingsToSave, platformMoved, platformLabel, savesToAccount, touchRunning, type Job, type JobFilter, type JobNote, type Platform, type PrevPlan } from './lib/jobs';
+import { purgeExpired } from './lib/trash';
 import Header, { type View } from './components/Header';
 import HelpPanel from './components/HelpPanel';
 import { TesterDialog, type TesterSource } from './components/TesterPanel';
@@ -29,6 +32,7 @@ import LoginPanel, { AccessChecking } from './components/LoginPanel';
 import UploadPanel from './components/UploadPanel';
 import DropGuard from './components/DropGuard';
 import SummaryPanel from './components/SummaryPanel';
+import DraftDialog from './components/DraftDialog';
 import SettingsPanel, { SettingsSummary, type Settings } from './components/SettingsPanel';
 import ResultPanel, { type UploadState } from './components/ResultPanel';
 import Stepper from './components/Stepper';
@@ -269,7 +273,7 @@ export default function App() {
   const [loading, setLoading] = useState<string | null>(null);
   /** 저장된 작업을 여는 중 — ② 화면에서 설정 칸 대신 파일 카드의 불러오기 진행만 보인다 (열자마자 설정이 펼쳐졌다 사라지지 않게) */
   const [restoring, setRestoring] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | ErrorHelp | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [settings, setSettings] = useState<Settings>(() => ({
     productName: '',
@@ -370,8 +374,13 @@ export default function App() {
   // 휴지통: 열면 목록(trash), 닫혀 있으면 null. 개수는 최근 작업 머리에 표시
   const [trash, setTrash] = useState<Job[] | null>(null);
   const [trashN, setTrashN] = useState(0);
+  /** 7일 안에 자동 삭제될 개수 */
+  const [trashSoon, setTrashSoon] = useState(0);
   const [trashLoading, setTrashLoading] = useState(false);
-  const refreshTrashN = () => trashCount().then(setTrashN, () => {});
+  const refreshTrashN = () => {
+    trashSoonCount().then(setTrashSoon, () => {});
+    return trashCount().then(setTrashN, () => {});
+  };
   async function openTrash() {
     setTrash((t) => t ?? []);
     setTrashLoading(true);
@@ -379,6 +388,7 @@ export default function App() {
       const list = await listTrash();
       setTrash(list);
       setTrashN(list.length);
+      trashSoonCount().then(setTrashSoon, () => {});
     } catch (e) {
       console.warn('[jobs] 휴지통', e);
     } finally {
@@ -630,6 +640,22 @@ export default function App() {
     );
   }, [allowed]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 휴지통에서 30일 지난 작업 자동 영구 삭제 — 열 때 한 번, 이미지 서버 연결을 확인한 뒤 (2026-12-30). 여러 탭이 같이 지우지 않게 잠근다
+  const trashSwept = useRef(false);
+  useEffect(() => {
+    if (!allowed || !health || trashSwept.current) return;
+    trashSwept.current = true;
+    const sweep = () => purgeExpired(!!health.upload);
+    (navigator.locks ? navigator.locks.request('pagefy-trash-sweep', { ifAvailable: true }, (l) => (l ? sweep() : 0)) : sweep()).then(
+      (n) => {
+        if (!n) return;
+        refreshTrashN();
+        if (trashOpenRef.current) void openTrash();
+      },
+      (e) => console.warn('[trash] 자동 삭제', e),
+    );
+  }, [allowed, health]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // 설정을 바꾸면 작업에도 저장 (입력 중엔 잠깐 기다렸다가) — 판매처는 작업의 고정 값이라 그대로 둔다 (settingsToSave, lib/jobs.ts)
   useEffect(() => {
     const j = jobRef.current;
@@ -756,8 +782,9 @@ export default function App() {
 
   /** 새 PSD 를 올리면 같은 제품명의 작업이 있는지 먼저 본다 — 있으면 「기존 작업의 PSD 교체 / 새 작업」을 묻는다 */
   const [swapAsk, setSwapAsk] = useState<{ file: File; jobs: Job[] } | null>(null);
-  async function pickPsd(file: File) {
-    if (loading || running) return;
+  async function pickPsd(file: File, fromDraft = false) {
+    // 확인·설정 창의 「파일 변경」은 closeDraft 로 읽기를 멈춘 직후라 막지 않는다
+    if ((loading && !fromDraft) || running) return;
     const found = await jobsForProduct(productNameFromFile(file.name)).catch(() => [] as Job[]);
     if (found.length) setSwapAsk({ file, jobs: found });
     else await openPsd(file);
@@ -880,6 +907,8 @@ export default function App() {
    */
   /** 새 PSD 의 작업 기록 — 이전 작업의 담당자·메모를 가져오지 않는다 (2026-11-27). 로컬 MOCK 으로 계정에 쌓이는 작업만 「테스트」 표시 */
   const freshNote = (): JobNote => (AUTH && !CLOUD && health?.mock ? { test: true, memo: '로컬 MOCK' } : {});
+  /** 새 PSD 를 읽는 중이거나 확인·설정 창(DraftDialog)을 띄운 동안 — 처음 값(고쳤는지 견줄 때). 작업은 「마크업 만들기」를 눌러야 생긴다 */
+  const [draft, setDraft] = useState<{ settings: Settings; note: JobNote } | null>(null);
   function newJob(file: File, s: Settings, n: JobNote = freshNote()) {
     const now = Date.now();
     const nj: Job = { id: crypto.randomUUID(), createdAt: now, updatedAt: now, fileKey: fileKeyOf(file), fileName: file.name, fileSize: file.size, settings: s, creator: me, note: n, state: 'ready', sections: {}, failed: {}, revisionCount: 0 };
@@ -898,6 +927,7 @@ export default function App() {
   /** 지금 연 PSD·결과를 닫는다 (메모리도 바로 놓음) — 다른 PSD 열기·첫 화면으로 가기 공용 */
   function closeCurrent() {
     setViewJob(null);
+    setDraft(null);
     // 생성 중에 다른 PSD 를 열면 이전 섹션 결과가 새 작업에 섞이므로 먼저 멈춘다 (화면에서도 생성 중엔 업로드를 막음)
     abortRef.current?.abort();
     setLoadError(null);
@@ -1045,8 +1075,16 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  /** 확인·설정 창 닫기 — 아직 저장한 작업이 없어 열어 둔 PSD 만 놓는다. 글자 뺀 배경을 합성하는 중이어도 바로 그만둔다 */
+  function closeDraft() {
+    closeCurrent();
+    setLoading(null);
+  }
+
   async function openPsd(file: File, job?: Job) {
     closeCurrent();
+    // 새 PSD 는 맨 위(PSD 파일·PSD 확인)부터 보이게
+    if (!job) window.scrollTo({ top: 0 });
     // 연달아 열면(두 번 누름·읽는 중 새 PSD) 마지막 것만 화면에 둔다
     const seq = openSeq.current;
     const stale = () => seq !== openSeq.current;
@@ -1062,7 +1100,11 @@ export default function App() {
       // 올릴 곳(게시판)은 이어받지 않는다 — 대부분 상품 상세라 새 PSD 는 기본값으로 (2026-11-27)
       const next: Settings = { ...settings, productName: name, slug: savedSlug || toSlug(name), rev: todayRev(), extra: '', target: undefined, board: undefined };
       // 새 PSD 면 읽는 동안 보이는 설정 칸에도 이전 작업의 담당자·메모가 남지 않게 바로 비운다
-      if (!job) setNote(freshNote());
+      if (!job) {
+        const n = freshNote();
+        setNote(n);
+        setDraft({ settings: next, note: n });
+      }
       /** 먼저 띄운 화면 (PSD 확인·합성 미리보기) — 글자 뺀 배경은 아직 */
       let early: { composite: ImageBitmap; url: string } | null = null;
       const opened = await worker.open(
@@ -1114,10 +1156,13 @@ export default function App() {
         await restoreJob(job);
         return;
       }
-      setSettings(next);
-      newJob(file, next);
+      // 먼저 띄운 창에서 이미 고쳤을 수 있다 → 다시 넣지 않는다
+      if (!first) setSettings(next);
     } catch (e) {
-      if (!stale()) setLoadError(`PSD를 읽지 못했습니다: ${(e as Error).message}`); // 다음 PSD 를 여느라 끊은 것이면 알리지 않음
+      const mine = !stale();
+      // 새 PSD 를 끝까지 못 읽었으면 창을 닫고 올리기 화면에 이유를 보인다
+      if (mine && !job) closeDraft();
+      if (mine) setLoadError(psdErrorHelp((e as Error).message, e instanceof PsdOpenError ? e.where : undefined)); // 다음 PSD 를 여느라 끊은 것이면 알리지 않음
     } finally {
       if (!stale()) setLoading(null);
     }
@@ -1260,10 +1305,12 @@ export default function App() {
     const L = loadedRef.current;
     if (!L || !workerRef.current) return;
     // 지금 열린 작업을 목록에서 지운 뒤에도 버튼이 먹히게 새 작업으로 다시 저장
+    // 새 PSD 는 여기서 처음 저장한다 (확인·설정 창 → 작업 화면)
     if (!jobRef.current) newJob(L.file, settings, note);
     if (!jobRef.current) return;
     // 같은 작업을 두 탭에서 만들면 같은 섹션을 두 번 요청(비용 2배)하고 서로 결과를 덮어쓴다
     if ((await busyJobIds()).has(jobRef.current.id)) {
+      setDraft(null);
       setRun({ ...emptyRun(), phase: 'error', error: BUSY_MSG });
       return;
     }
@@ -1286,6 +1333,7 @@ export default function App() {
     const prevResult = result;
     const prevRevisions = revisionCount;
     let planReady = !!saved?.plan;
+    setDraft(null); // 확인·설정 창은 진행 화면이 뜨는 순간에 닫는다 (사이에 설정 페이지가 비치지 않게)
     setResult(null);
     setRevisionCount(0);
     setAutoFix(null);
@@ -1790,7 +1838,7 @@ export default function App() {
       jobRef.current = null;
       setJobId(null);
     }
-    // 지우기 = 휴지통으로 (언제든 복원). 영구 삭제는 휴지통에서
+    // 지우기 = 휴지통으로 (30일 안에 복원, 그 뒤 자동 영구 삭제)
     try {
       await trashJob(id);
     } catch (e) {
@@ -1856,7 +1904,9 @@ export default function App() {
   // PSD 를 먼저 보여 주는 동안(글자 뺀 배경 합성 중)에는 만들 수 없다 — 다 읽으면 notext 가 생긴다
   const canGenerate = !!loaded?.notext && !blockers.length && !waiting.length && run.phase !== 'running';
   const hasResult = run.phase !== 'idle' || !!result;
-  const step = !loaded ? 1 : result && !running ? 4 : hasResult ? 3 : 2;
+  /** 페이지에 펼칠 PSD — 확인·설정 창에 떠 있는 새 PSD 는 뺀다 (뒤에는 올리기 화면이 그대로) */
+  const paged = draft ? null : loaded;
+  const step = !paged ? 1 : result && !running ? 4 : hasResult ? 3 : 2;
   // 단계 표시에서 고른 지난 단계 (완료한 ② 를 눌러 설정을 다시 볼 때) — 진행 단계가 바뀌면 지금 단계로 돌아온다
   const [pickedStep, setPickedStep] = useState<number | null>(null);
   useEffect(() => setPickedStep(null), [step]);
@@ -1865,7 +1915,7 @@ export default function App() {
   //  ② 확인·설정: PSD 요약 + 설정 (저장된 작업을 여는 중이면 둘 다 숨기고 파일 카드의 불러오기 진행만)
   //  ③ 마크업 만들기: 진행 상황 (오류로 멈췄으면 다시 만들 수 있게 설정도)
   //  ④ 복사해 붙여넣기: 결과 — 설정을 바꾸려면 단계 표시의 ② 를 누른다
-  const showSettings = !!loaded && !restoring && (shown === 2 || (shown === 3 && run.phase === 'error'));
+  const showSettings = !!paged && !restoring && (shown === 2 || (shown === 3 && run.phase === 'error'));
   const showResultPanel = hasResult && !!loaded && !restoring && shown >= 3;
   // 생성을 시작하면 진행 상황이 보이게 결과 칸으로 내린다
   useEffect(() => {
@@ -1907,7 +1957,7 @@ export default function App() {
   const openTester = (src: TesterSource) => setTesterModal(src);
 
   // 변환 내역 — 머리말 메뉴 「변환 내역」(#jobs) 전용 화면 + 만들기 첫 화면의 「최근 작업」(최근 5건, 2026-11-24)
-  const jobsProps = { jobs, filter: jobFilter, onFilter: setJobFilter, currentId: jobId, busy: !!loading || running, account: savesToAccount(), more: moreJobs, loading: jobsLoading, onMore: showMoreJobs, page: jobPage, total: jobsTotal, pageSize: JOB_PAGE, onPage: goJobPage, onRefresh: () => refreshJobs(true), onRemove: removeJob, trash, trashN, trashLoading, onTrashOpen: openTrash, onTrashClose: () => setTrash(null), onRestore: restoreFromTrash, onPurge: purgeFromTrash, imageServer: !!health?.upload, onEditInfo: editJobNote };
+  const jobsProps = { jobs, filter: jobFilter, onFilter: setJobFilter, currentId: jobId, busy: !!loading || running, account: savesToAccount(), more: moreJobs, loading: jobsLoading, onMore: showMoreJobs, page: jobPage, total: jobsTotal, pageSize: JOB_PAGE, onPage: goJobPage, onRefresh: () => refreshJobs(true), onRemove: removeJob, trash, trashN, trashSoon, trashLoading, onTrashOpen: openTrash, onTrashClose: () => setTrash(null), onRestore: restoreFromTrash, onPurge: purgeFromTrash, imageServer: !!health?.upload, onEditInfo: editJobNote };
   // 「⋯ → PSD 교체…」 — 작업 페이지(#job)에서 새 PSD 로 연다
   const replaceFromList = (j: Job, f: File) => {
     setView('job');
@@ -1994,7 +2044,7 @@ export default function App() {
         onLogout={AUTH && session ? () => supabase.auth.signOut() : !AUTH ? () => console.info('[로컬] 로그인이 없어 로그아웃할 것이 없습니다') : undefined}
         // 첫 화면(PSD 올리기 칸이 크게 보임)에선 숨기고, PSD 를 연 뒤·저장된 결과를 볼 때만
         // 작업 페이지에서 새 PSD 를 열면 만들기 화면으로 (새 작업은 만들기에서 시작)
-        onNewPsd={allowed && (loaded || viewJob) ? (f) => (view === 'job' && setView('work'), window.scrollTo({ top: 0, behavior: 'smooth' }), pickPsd(f)) : undefined}
+        onNewPsd={allowed && (loaded || viewJob) ? (f) => (view !== 'work' && setView('work'), window.scrollTo({ top: 0, behavior: 'smooth' }), pickPsd(f)) : undefined}
         newPsdDisabled={running || !!loading}
         onHome={goHome}
         homeBusy={(view === 'work' || view === 'job') && (running || !!loading)}
@@ -2017,6 +2067,36 @@ export default function App() {
         }}
         onNew={(f) => openPsd(f)}
       />
+      {/* 새 PSD 의 확인·설정 — 올리기 화면 위 창. 「마크업 만들기」를 누르면 닫히고 작업 화면으로 */}
+      {/* 글자 뺀 배경까지 다 읽은 뒤에 띄운다 — 먼저 띄우면 「합성하는 중」 안내와 확인할 것 목록이 바뀌며 창이 움찔거린다 (2026-12-30 사용자). 그동안은 올리기 칸에 진행 단계 */}
+      {draft && loaded?.notext && (
+        <DraftDialog
+          key={loaded.file.name + loaded.file.lastModified}
+          loaded={loaded}
+          dirty={JSON.stringify([settings, note]) !== JSON.stringify([draft.settings, draft.note])}
+          onClose={closeDraft}
+          onChangeFile={(f) => {
+            closeDraft();
+            void pickPsd(f, true);
+          }}
+          blockers={blockers}
+          waiting={waiting}
+          note={note}
+          onNoteChange={setNote}
+          me={me}
+          settings={settings}
+          onChange={setSettings}
+          baseUrl={baseUrl}
+          canGenerate={canGenerate}
+          running={false}
+          resume={null}
+          resumeChanged={false}
+          onGenerate={generate}
+          onCancel={() => {}}
+          health={health}
+          tileCount={0}
+        />
+      )}
       {/* 「에디터 미리보기」 — 결과 화면 위에 큰 모달로 */}
       <TesterDialog src={allowed ? testerModal : null} onClose={() => setTesterModal(null)} current={resultTester} findJobs={findJobsWithHtml} onPick={pickForTester} />
       {gate === 'checking' && <AccessChecking />}
@@ -2048,24 +2128,24 @@ export default function App() {
             <div className="app__view" hidden={view !== 'work' && view !== 'job'}>
             {/* 저장된 결과만 보는 동안은 단계 표시·PSD 올리기를 숨긴다 (만드는 흐름이 아니라 보기).
                 PSD 를 열기 전(만들기 첫 화면)에도 숨긴다 — 큰 PSD 올리기 칸이 있어 ① 만 켜진 단계 표시는 정보가 없다. 여는 중·작업 불러오는 중부터 보인다 */}
-            {!viewJob && (loaded || !!loading || restoring) && <Stepper step={step} shown={shown} onPick={(n) => setPickedStep(n === step ? null : n)} />}
+            {!viewJob && !draft && (paged || !!loading || restoring) && <Stepper step={step} shown={shown} onPick={(n) => setPickedStep(n === step ? null : n)} />}
             {/* PSD 파일 카드 + PSD 확인을 가로로 나란히 (넓은 화면) — 좁으면 한 줄씩 */}
             {/* PSD 파일 카드는 결과를 보는 4단계에서 숨긴다 (단계 표시 ①을 누르면 다시 보임) · 저장 결과만 볼 때도 숨김 */}
-            <div className={`prep${loaded && shown === 2 && !restoring ? ' prep--pair' : ''}`} hidden={!!viewJob || (shown === 4 && !restoring)}>
+            <div className={`prep${paged && shown === 2 && !restoring ? ' prep--pair' : ''}`} hidden={!!viewJob || (shown === 4 && !restoring)}>
               <UploadPanel
                 onFile={(f) => pickPsd(f)}
                 loading={loading}
                 error={loadError}
                 disabled={running}
-                file={loaded ? { name: loaded.file.name, size: loaded.file.size, width: loaded.summary.width, height: loaded.summary.height, thumbUrl: loaded.compositeUrl } : null}
+                file={paged ? { name: paged.file.name, size: paged.file.size, width: paged.summary.width, height: paged.summary.height, thumbUrl: paged.compositeUrl } : null}
                 // 만드는 중(3단계)에는 설정 칸이 숨으므로 무엇으로 만드는지(판매처·올릴 곳·이미지 주소)를 카드 아래에 (2026-11-30 사용자)
-                info={loaded && shown === 3 && !showSettings ? <SettingsSummary settings={settings} baseUrl={baseUrl} product={settings.productName} note={note} me={jobRef.current?.creator ?? me} /> : undefined}
+                info={paged && shown === 3 && !showSettings ? <SettingsSummary settings={settings} baseUrl={baseUrl} product={settings.productName} note={note} me={jobRef.current?.creator ?? me} /> : undefined}
               />
-              {loaded && shown === 2 && !restoring && <SummaryPanel loaded={loaded} />}
+              {paged && shown === 2 && !restoring && <SummaryPanel loaded={paged} />}
             </div>
             {savedView}
             {/* 최근 작업은 만들기 첫 화면에만 — 작업 상세 페이지(목록에서 연 작업)에서는 숨긴다 */}
-            {view === 'work' && !loaded && !restoring && allowed && recentJobs}
+            {view === 'work' && !paged && !restoring && allowed && recentJobs}
             {showSettings && loaded && (
               <SettingsPanel
                 collapsed={false}
@@ -2083,6 +2163,7 @@ export default function App() {
                 resumeChanged={!!resumeInfo && !resumeInfo.same}
                 onGenerate={generate}
                 onCancel={() => abortRef.current?.abort()}
+                stayTop={!hasResult}
                 health={health}
                 tileCount={Math.ceil(loaded.summary.height / Math.floor(1560 / Math.min(1, 1000 / loaded.summary.width)))}
               />

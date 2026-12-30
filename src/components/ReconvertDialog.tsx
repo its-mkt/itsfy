@@ -3,9 +3,8 @@
 // 지금 결과는 「이전 결과」로 남아 결과 화면의 「이전 결과로 되돌리기」로 비용 없이 되살릴 수 있다.
 // 오픈마켓 출력 방식 고르기(이미지형 · 글자 섞기)는 뺐다 — 이미지 하나로 통합 (2026-11-30 사용자)
 import { useEffect, useState } from 'react';
-import { Dialog } from 'radix-ui';
 import { RefreshCw } from 'lucide-react';
-import { Button, Textarea } from '@its-mkt/its-ui';
+import { Button, Textarea, Modal } from '@its-mkt/its-ui';
 
 interface Props {
   open: boolean;
@@ -23,12 +22,15 @@ export default function ReconvertDialog({ open, onClose, onConfirm, blocked, rev
     if (open) setWish('');
   }, [open]);
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="its-modal-backdrop its-dialog-backdrop" />
-        <Dialog.Content className="its-modal its-dialog reconv">
-          <Dialog.Title className="its-modal-title">처음부터 다시 변환</Dialog.Title>
-          <Dialog.Description className="dlg__sub">구조 계획(섹션 나누기·사진 영역·이미지에 남길 글자·제목 단계)을 새로 받습니다 · Claude 1회, 약 $0.5~2</Dialog.Description>
+    // 창은 its-ui Modal (1.2.0~ Radix Dialog)
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="lg"
+      className="pf-dialog reconv"
+      title="처음부터 다시 변환"
+      description="구조 계획(섹션 나누기·사진 영역·이미지에 남길 글자·제목 단계)을 새로 받습니다 · Claude 1회, 약 $0.5~2"
+    >
           <label className="reconv__field">
             <span>마음에 안 드는 점 (선택)</span>
             <Textarea
@@ -46,6 +48,9 @@ export default function ReconvertDialog({ open, onClose, onConfirm, blocked, rev
           </ul>
           {blocked && <p className="msg msg--error">다시 변환할 수 없는 이유: {blocked}</p>}
           <div className="dlg__actions">
+            <Button type="button" size="sm" onClick={onClose}>
+                취소
+            </Button>
             <Button
               type="button"
               size="sm"
@@ -59,14 +64,7 @@ export default function ReconvertDialog({ open, onClose, onConfirm, blocked, rev
               <RefreshCw className="btn__ico" />
               다시 변환
             </Button>
-            <Dialog.Close asChild>
-              <Button type="button" size="sm">
-                취소
-              </Button>
-            </Dialog.Close>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </Modal>
   );
 }

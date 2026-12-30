@@ -1,7 +1,7 @@
 // 변환 내역 「⋯ → 작업 정보 편집…」 — 담당자 · 메모 · 테스트 표시만 PSD 를 열지 않고 고친다 (마크업 결과에는 영향 없음)
 import { useEffect, useState } from 'react';
-import { Button } from '@its-mkt/its-ui';
-import { Dialog } from 'radix-ui';
+import { Button, Modal } from '@its-mkt/its-ui';
+import ErrorHelpBox from './ErrorHelpBox';
 import { okLink, type Job, type JobNote } from '../lib/jobs';
 import JobInfoFields, { hasAssignee } from './JobInfoFields';
 
@@ -44,15 +44,16 @@ export default function JobInfoDialog({ job, onClose, onSave }: { job: Job | nul
   // 만든 사람 (예전 작업은 기록이 없다) — 제목 아래 안내에만
   const creator = job?.creator;
   return (
-    <Dialog.Root open={!!job} onOpenChange={(o) => !o && !saving && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="its-modal-backdrop its-dialog-backdrop" />
-        <Dialog.Content className="its-modal its-dialog jobinfo" onEscapeKeyDown={(e) => saving && e.preventDefault()} onPointerDownOutside={(e) => saving && e.preventDefault()}>
-          <Dialog.Title className="its-modal-title">작업 정보 편집</Dialog.Title>
-          <Dialog.Description className="dlg__sub">
-            {name}
-            {creator ? ` · 만든 사람 ${creator}` : ''} · 변환 이력에만 보이고 마크업에는 영향 없음
-          </Dialog.Description>
+    // 창은 its-ui Modal (1.2.0~ Radix Dialog) — 저장 중에는 닫히지 않게 (dismissible)
+    <Modal
+      open={!!job}
+      onClose={onClose}
+      dismissible={!saving}
+      size="lg"
+      className="pf-dialog jobinfo"
+      title="작업 정보 편집"
+      description={`${name}${creator ? ` · 만든 사람 ${creator}` : ''} · 변환 이력에만 보이고 마크업에는 영향 없음`}
+    >
           <form
             className="jobinfo__form"
             onSubmit={(e) => {
@@ -63,24 +64,16 @@ export default function JobInfoDialog({ job, onClose, onSave }: { job: Job | nul
             <fieldset className="form jobinfo__fields" disabled={saving}>
               <JobInfoFields value={info} onChange={setInfo} showError={tried} />
             </fieldset>
-            {error && (
-              <p className="msg msg--error" role="alert">
-                {error}
-              </p>
-            )}
+            {error && <ErrorHelpBox error={error} />}
             <div className="dlg__actions">
-              <Dialog.Close asChild>
-                <Button type="button" size="sm" disabled={saving}>
-                  취소
-                </Button>
-              </Dialog.Close>
+              <Button type="button" size="sm" disabled={saving} onClick={onClose}>
+                취소
+              </Button>
               <Button type="submit" size="sm" variant="primary" loading={saving}>
                 저장
               </Button>
             </div>
           </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </Modal>
   );
 }
