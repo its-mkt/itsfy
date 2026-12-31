@@ -5,12 +5,10 @@ import { type Post, type PostImage, productOf } from '../../../shared/post';
 import ErrorHelpBox from '../../components/ErrorHelpBox';
 import Select from '../../components/Select';
 import { CheckField } from '../../components/ui';
+import { altFor } from '../lib/post';
 import { type Role, type Uploaded, folderUrl, targetOf, undoPhotos, uploadPhotos } from '../lib/photos';
 
 export const ROLES: { value: Role; label: string }[] = [{ value: 'thumb', label: '목록 썸네일' }, { value: 'photo', label: '현장 사진' }, { value: 'product', label: '제품 사진' }];
-/** 새 이미지의 기본 설명 */
-export const altFor = (product: string | null, role: Role, list: PostImage[]) =>
-  `${product ?? ''} ${role === 'thumb' ? '썸네일' : role === 'product' ? '제품 사진' : `현장 사진 ${list.filter((x) => x.role === 'photo').length + 1}`}`.trim();
 
 interface Picked { id: string; file: File; url: string; role: Role }
 

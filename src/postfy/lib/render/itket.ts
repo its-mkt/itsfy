@@ -62,7 +62,8 @@ export function renderItket(p: Post): { title: string; html: string } {
       case 'client':
         return `<div style="${S.tableCard}">${picBox}${nameValue(['구분', '내용'], clientRows(p).map(([n, v]) => nvRow(n, v)).join(''))}</div>`;
       case 'specs': {
-        if (!f?.specs.length) return '';
+        // 사양이 없어도 넣은 제품 사진은 보여 준다
+        if (!f?.specs.length) return picBox && `<div style="${S.tableCard}">${picBox}</div>`;
         let group = '';
         const rows = f.specs.map((s) => {
           const g = s.group && s.group !== group ? `<tr style="${S.tr}"><td colspan="2" style="${S.tdGroup}">${esc(s.group)}</td></tr>` : '';

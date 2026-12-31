@@ -1,11 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { FileText, WandSparkles } from 'lucide-react';
 import { Button, Field, Notice, TextInput, Textarea } from '@its-mkt/its-ui';
-import { type Post, type ReadyType, POST_TYPES, SOURCE_MAX } from '../../../shared/post';
+import { type Post, type ReadyType, ESTIMATE_URL, POST_TYPES, SOURCE_MAX } from '../../../shared/post';
+import { addressPieces, httpsOk, nameIn } from '../../../shared/postCheck';
 import ErrorHelpBox from '../../components/ErrorHelpBox';
 import { CheckField, Seg } from '../../components/ui';
 import { coreName, maskName, redact } from '../lib/redact';
 import { newPost } from '../lib/post';
+import type { Role } from '../lib/photos';
+import ImageFields, { type ImageValue } from './ImageFields';
 
 /** ① 새 글 — 이름·연락처는 이 화면 안에서 가리고, 가린 글만 넘긴다 */
 export default function SourceForm({ disabled, onStart }: { disabled?: string; onStart: (p: Post, names: string[]) => Promise<void> }) {
@@ -37,14 +40,32 @@ export default function SourceForm({ disabled, onStart }: { disabled?: string; o
     reset(setRaw)(t);
   };
 
-  const why = disabled || (!noCustomer && !coreName(customer) ? '고객사 이름을 넣거나 「고객사 이름 없음」을 고르세요.' : raw.trim().length < 30 ? '원자료를 30자 이상 넣으세요.' : r.text.length > SOURCE_MAX ? `원자료가 너무 깁니다. ${SOURCE_MAX.toLocaleString()}자 이내로 줄이세요.` : '');
+  const [media, setMedia] = useState<ImageValue>({ images: [], links: { product: '', estimate: ESTIMATE_URL } });
+  /** 바꾸지 못한 경로가 남은 칸 */
+  const [badPaths, setBadPaths] = useState<Partial<Record<Role, boolean>>>({});
+  const shown = reveal && !noCustomer;
+  const sent = shown ? names.slice(1) : names;
+  /** 폴더·파일 이름에 고객사 이름이 있으면 공개 주소로 드러난다 */
+  const leak = addressPieces(media).some((x) => nameIn(x.text, sent));
+  const badMedia = Object.values(badPaths).some(Boolean) || Object.values(media.links).some((u) => u && !httpsOk(u));
+
+  const blocked = () => {
+    if (disabled) return disabled;
+    if (!noCustomer && !coreName(customer)) return '고객사 이름을 넣거나 「고객사 이름 없음」을 고르세요.';
+    if (raw.trim().length < 30) return '원자료를 30자 이상 넣으세요.';
+    if (r.text.length > SOURCE_MAX) return `원자료가 너무 깁니다. ${SOURCE_MAX.toLocaleString()}자 이내로 줄이세요.`;
+    if (leak) return '사진 경로나 링크에 고객사 이름이 있습니다.';
+    if (badMedia) return '사진 경로와 링크를 확인하세요.';
+    return '';
+  };
+  const why = blocked();
   const [saving, setSaving] = useState(false);
   const [startError, setStartError] = useState('');
   const start = async () => {
     setSaving(true);
     setStartError('');
     try {
-      await onStart(newPost({ type, sourceText: r.text, maskedCustomer: noCustomer ? null : reveal ? customer.trim() : maskName(customer), noCustomer, revealCustomer: reveal && !noCustomer }), reveal ? names.slice(1) : names);
+      await onStart(newPost({ type, sourceText: r.text, maskedCustomer: noCustomer ? null : reveal ? customer.trim() : maskName(customer), noCustomer, revealCustomer: shown, ...media }), sent);
     } catch (e) {
       setStartError(e instanceof Error ? e.message : String(e));
       setSaving(false);
@@ -88,9 +109,9 @@ export default function SourceForm({ disabled, onStart }: { disabled?: string; o
       </div>
       <div className="actions">
         <CheckField checked={noCustomer} onChange={reset(setNoCustomer)}>고객사 이름 없음</CheckField>
-        <CheckField checked={reveal && !noCustomer} disabled={noCustomer} onChange={setReveal}>실명 공개 (고객이 동의한 경우만)</CheckField>
+        <CheckField checked={shown} disabled={noCustomer} onChange={setReveal}>실명 공개 (고객이 동의한 경우만)</CheckField>
       </div>
-      {reveal && !noCustomer && <Notice tone="warn" role="note">글에 고객사 실명이 그대로 나오고, 승인된 사용자 모두가 볼 수 있게 서버에 저장됩니다. 고객이 공개에 동의했는지 확인하세요.</Notice>}
+      {shown && <Notice tone="warn" role="note">글에 고객사 실명이 그대로 나오고, 승인된 사용자 모두가 볼 수 있게 서버에 저장됩니다. 고객이 공개에 동의했는지 확인하세요.</Notice>}
       <Field label="원자료" required hint={`${raw.length.toLocaleString()}자 — 설치 보고, 견적 내역, 메신저 내용을 정리하지 않고 그대로 넣어도 됩니다.`}>
         <Textarea rows={12} value={raw} onChange={(e) => reset(setRaw)(e.target.value)} placeholder={'설치일, 장비 이름과 수량, 사양, 한 작업, 구축 목적 등을 붙여넣으세요.'} />
       </Field>
@@ -104,6 +125,14 @@ export default function SourceForm({ disabled, onStart }: { disabled?: string; o
           <div className="pf-marked" tabIndex={0} role="region" aria-label="가릴 곳 확인">{marked}</div>
         </div>
       )}
+      <div className="pf-media">
+        <div className="pf-media__head">
+          <h3 className="pf-h3">사진·링크 <small>선택 — 나중에 「글 고치기」에서 넣어도 됩니다</small></h3>
+          <p className="pf-why">이미지 서버의 구축사례 폴더에 사진을 올린 뒤, 알드라이브 경로를 그대로 붙여넣으세요.</p>
+        </div>
+        <ImageFields value={media} product={null} autoLink onChange={(v) => setMedia((m) => ({ ...m, ...v }))} onBad={(role, bad) => setBadPaths((x) => ({ ...x, [role]: bad }))} />
+        {leak && <Notice tone="error" role="alert" title="경로에 고객사 이름이 있습니다">이미지 주소는 누구나 볼 수 있습니다. 폴더와 파일 이름을 「20261217-hp-z4-g5」처럼 날짜와 제품으로 바꾼 뒤 다시 넣으세요.</Notice>}
+      </div>
       {startError && <ErrorHelpBox error={startError} retry="「사실 뽑기」를 다시 누르세요." />}
       <div className="actions pf-end">
         <input ref={pick} type="file" accept=".txt,.md,.csv" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void open(f); }} />
