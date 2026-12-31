@@ -1,4 +1,8 @@
-# Pagefy — 통이미지 디자인 → HTML 마크업
+# itsfy — 사내 변환 도구 모음 (Pagefy · Postfy)
+
+> 상위 이름은 itsfy, 도구 이름은 Pagefy·Postfy 그대로다. 저장소·폴더 이름은 아직 `pagefy` 다 — GitHub Pages 주소가 저장소 이름을 따라가서, 저장소 이름을 바꾸면 `its.itket.com/pagefy/` 가 바로 끊긴다. 화면 주소를 옮길 때 함께 바꾼다. DB 프로젝트·표·함수 이름은 바꾸지 않는다.
+
+## Pagefy — 통이미지 디자인 → HTML 마크업
 
 **https://its.itket.com/pagefy/** · 저장소 `its-mkt/pagefy` · 폴더 `C:\0.Project\pagefy`
 
