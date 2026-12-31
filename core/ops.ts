@@ -93,7 +93,7 @@ export async function saveSettings(cfg: OpsConfig, req: AdminSettingsRequest, by
 
 export interface RunInfo {
   email: string;
-  action: 'plan' | 'section' | 'review' | 'post-facts' | 'post-main' | 'post-social' | 'post-revise';
+  action: 'plan' | 'section' | 'review' | 'post-facts' | 'post-main' | 'post-social' | 'post-revise' | 'note-doc' | 'note-review';
   product?: string;
   channel?: string;
 }
@@ -180,7 +180,7 @@ async function notifyFailure(cfg: OpsConfig, row: { email: string; action: strin
         action: 'pagefyNotify',
         secret: cfg.notifySecret ?? '',
         to: cfg.notifyTo,
-        subject: `[${row.action.startsWith('post-') ? 'Postfy' : 'Pagefy'}] ${row.action === 'review' ? '재검증' : '생성'} 실패 — ${KIND[kind] ?? kind}`,
+        subject: `[${row.action.startsWith('post-') ? 'Postfy' : row.action.startsWith('note-') ? 'Notefy' : 'Pagefy'}] ${row.action === 'review' ? '재검증' : '생성'} 실패 — ${KIND[kind] ?? kind}`,
         body: [
           `누가: ${row.email}`,
           `무엇: ${ACTION_NAME[row.action] ?? row.action}${row.product ? ` · ${row.product}` : ''}`,

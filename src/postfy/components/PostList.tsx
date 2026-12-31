@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Button, ConfirmDialog, EmptyState, Notice, Pagination, Spinner, StatusBadge, TextInput } from '@its-mkt/its-ui';
-import { type PostSummary, POST_TYPES, STATUS_NAME } from '../../../shared/post';
+import { type PostSummary, GROUPS, POST_TYPES, STATUS_NAME } from '../../../shared/post';
 import ErrorHelpBox from '../../components/ErrorHelpBox';
 import Select from '../../components/Select';
 import { Seg } from '../../components/ui';
@@ -12,7 +12,7 @@ const when = (s: string) => new Date(s).toLocaleString('ko-KR', { month: 'numeri
 /** 이메일 앞부분만 (같은 팀이라 누구인지 알 만큼만) */
 export const who = (email: string | null) => (!email || email === 'local' ? '이 PC' : email.split('@')[0]);
 const STATUS = [{ value: '', label: '모든 상태' }, ...Object.entries(STATUS_NAME).map(([value, label]) => ({ value, label }))];
-const TYPES = [{ value: '', label: '모든 유형' }, ...Object.entries(POST_TYPES).map(([value, t]) => ({ value, label: t.name }))];
+const TYPES = [{ value: '', label: '모든 종류' }, ...GROUPS.map((g) => ({ value: g.types.join(','), label: g.name }))];
 
 export default function PostList({ before, href, onOpen, onNew, onGone }: { /** 목록을 읽기 전에 끝낼 일 (남은 저장) */ before: () => Promise<unknown>; href: (id: string) => string; onOpen: (id: string) => void; onNew: () => void; onGone: (id: string) => void }) {
   const [q, setQ] = useState({ q: '', status: '', type: '', page: 0, trash: false });
@@ -68,14 +68,14 @@ export default function PostList({ before, href, onOpen, onNew, onGone }: { /** 
         <Seg aria-label="목록 종류" value={q.trash ? 'trash' : 'live'} onChange={(v) => (setData(null), set({ trash: v === 'trash' }))} items={[{ value: 'live', label: '글' }, { value: 'trash', label: '휴지통' }]} />
         <TextInput type="search" aria-label="글 이름으로 찾기" placeholder="글 이름으로 찾기" value={word} maxLength={60} onChange={(e) => setWord(e.target.value)} />
         <Select aria-label="상태" value={q.status} onChange={(status) => set({ status })} options={STATUS} />
-        <Select aria-label="유형" value={q.type} onChange={(type) => set({ type })} options={TYPES} />
+        <Select aria-label="글 종류" value={q.type} onChange={(type) => set({ type })} options={TYPES} />
       </div>
       {q.trash && <Notice tone="info" role="note">휴지통의 글은 30일 뒤 자동으로 영구 삭제됩니다. 이미지 서버에 올린 사진과 이미 게시한 글은 지워지지 않습니다.</Notice>}
       {error && <ErrorHelpBox error={error}><Button size="sm" icon={RotateCcw} onClick={reload}>다시 읽기</Button></ErrorHelpBox>}
       {!data ? (
         loading && <p className="pf-why" role="status"><Spinner /> 글 목록을 읽는 중</p>
       ) : !data.items.length ? (
-        filtered ? <EmptyState message="찾는 글이 없습니다." description="검색어나 상태·유형을 바꿔 보세요." />
+        filtered ? <EmptyState message="찾는 글이 없습니다." description="검색어나 상태·종류를 바꿔 보세요." />
           : q.trash ? <EmptyState message="휴지통이 비어 있습니다." />
             : <EmptyState message="아직 만든 글이 없습니다." description="자료를 붙여넣어 첫 글을 만들어 보세요." action={<Button variant="primary" icon={Plus} onClick={onNew}>새 글</Button>} />
       ) : (
@@ -85,7 +85,7 @@ export default function PostList({ before, href, onOpen, onNew, onGone }: { /** 
               <>
                 <b>{p.label}</b>
                 <small>
-                  {POST_TYPES[p.type].name} · {p.maskedCustomer ?? '고객사 이름 없음'} · {when(p.updatedAt)} {who(p.updatedBy)} · ${p.costUsd.toFixed(2)}
+                  {POST_TYPES[p.type].name} · {POST_TYPES[p.type].customer && `${p.maskedCustomer ?? '고객사 이름 없음'} · `}{when(p.updatedAt)} {who(p.updatedBy)} · ${p.costUsd.toFixed(2)}
                   {p.deletedAt && ` · ${daysLeft(Date.parse(p.deletedAt))}일 뒤 영구 삭제`}
                 </small>
               </>

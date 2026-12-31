@@ -20,7 +20,8 @@ import { busyJobIds, deleteJob, editBase, filterOn, fileKeyOf, findJobsWithHtml,
 import { purgeExpired } from './lib/trash';
 import ToolSidebar from './components/ToolSidebar';
 import { menuItems } from './lib/menu';
-import { pageNow, urlOf } from './lib/tools';
+import { useShell, useToolWork } from './lib/toolShell';
+import { pageNow, toolNow, urlOf } from './lib/tools';
 import Header, { type View } from './components/Header';
 import HelpPanel from './components/HelpPanel';
 import { TesterDialog, type TesterSource } from './components/TesterPanel';
@@ -142,17 +143,17 @@ const viewOfPath = (): View => {
   if (old) window.history.replaceState(null, '', pathOf(old) + window.location.search);
   return pageNow('pagefy') || 'work';
 };
-function routeUrl(r: Route) {
+function queryOf(r: Route) {
   const view = r.html ? '&view=html' : '';
-  const q = r.markup
+  return r.markup
     ? `?markup=${encodeURIComponent(r.markup)}${r.rev ? `&rev=${encodeURIComponent(r.rev)}` : ''}${r.ch ? `&ch=${encodeURIComponent(r.ch)}` : ''}${r.ch === 'openmarket' && r.pf ? `&pf=${encodeURIComponent(r.pf)}` : ''}${view}`
     : r.job
       ? `?job=${encodeURIComponent(r.job)}${view}`
       : r.trash
         ? '?trash'
         : '';
-  return window.location.pathname + q;
 }
+const routeUrl = (r: Route) => window.location.pathname + queryOf(r);
 /** 작업 → 주소 (슬러그가 있으면 슬러그·rev·판매처, 없으면 id) */
 const routeOf = (j: Job, html = false): Route =>
   j.settings?.slug
@@ -582,7 +583,15 @@ export default function App() {
     );
   }, [allowed]);
 
-  useEffect(() => () => workerRef.current?.dispose(), []);
+  // 다른 도구로 가며 닫힐 때 PSD 메모리를 바로 놓는다 (새로고침이 없어 브라우저가 대신 비워 주지 않는다)
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      closeCurrent();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     writeLocal('pagefy.channel', settings.channel);
     writeLocal('pagefy.market', settings.market);
@@ -646,16 +655,17 @@ export default function App() {
     wasRunning.current = running;
   }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 생성 중에 새로고침·닫기를 누르면 브라우저가 한 번 묻는다
+  const sending = ['checking', 'uploading', 'verifying', 'removing'].includes(upload.phase);
+  // 생성·이미지 올리기 중에 새로고침·닫기를 누르면 브라우저가 한 번 묻는다
   useEffect(() => {
-    if (!running) return;
+    if (!running && !sending) return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [running]);
+  }, [running, sending]);
 
   /** 저장된 작업 열기: PSD 를 다시 읽고 계획·완료한 섹션을 되살린다 (API 호출 없음) */
   // picked: 다른 PC 등 이 브라우저에 PSD 원본이 없을 때 사용자가 고른 PSD
@@ -876,6 +886,13 @@ export default function App() {
   const freshNote = (): JobNote => (AUTH && !CLOUD && health?.mock ? { test: true, memo: '로컬 MOCK' } : {});
   /** 새 PSD 를 읽는 중이거나 확인·설정 창(DraftDialog)을 띄운 동안 — 처음 값(고쳤는지 견줄 때). 작업은 「마크업 만들기」를 눌러야 생긴다 */
   const [draft, setDraft] = useState<{ settings: Settings; note: JobNote } | null>(null);
+  // 만드는 중·읽는 중·이미지 올리는 중에 다른 도구로 가도 이어서 한다
+  const asking = !!draft || !!swapAsk || upload.phase === 'confirm';
+  const { at: shownTool } = useShell();
+  useToolWork('pagefy', running || loading || sending ? '작업 중' : asking ? '확인 필요' : '', {
+    busy: () => running || !!loading || sending || asking,
+    back: () => pathOf(viewRef.current) + queryOf(currentRoute()),
+  });
   function newJob(file: File, s: Settings, n: JobNote = freshNote()) {
     const now = Date.now();
     const nj: Job = { id: crypto.randomUUID(), createdAt: now, updatedAt: now, fileKey: fileKeyOf(file), fileName: file.name, fileSize: file.size, settings: s, creator: me, note: n, state: 'ready', sections: {}, failed: {}, revisionCount: 0 };
@@ -936,7 +953,10 @@ export default function App() {
   settingsRef.current = settings;
   const currentRoute = (): Route =>
     viewJobRef.current ? routeOf(viewJobRef.current, true) : jobRef.current ? routeOf({ ...jobRef.current, settings: settingsRef.current }) : trashOpenRef.current ? { trash: true } : {};
+  /** 다른 도구를 보는 사이 화면이 바뀌어 주소에 못 쓴 것이 있음 */
+  const unsynced = useRef(false);
   function syncUrl(replace = false) {
+    if (toolNow() !== 'pagefy') return void (unsynced.current = true); // 다른 도구를 보는 동안에는 그 주소를 건드리지 않는다
     const want = routeUrl(currentRoute());
     if (want === window.location.pathname + window.location.search) return;
     // 작업 페이지로 막 넘어온 빈 주소(/job/, 작업 없음)는 그 작업 주소로 바꿔 쓴다 — 뒤로 가기 한 번에 목록으로 (빈 작업 페이지를 거치지 않게)
@@ -1016,6 +1036,8 @@ export default function App() {
       requestAnimationFrame(() => syncUrl(true));
     }
   }
+  const syncUrlRef = useRef(syncUrl);
+  syncUrlRef.current = syncUrl;
   const applyRouteRef = useRef(applyRoute);
   applyRouteRef.current = applyRoute;
   // 처음 열 때: 권한 확인·작업 목록을 읽은 뒤 주소대로
@@ -1028,7 +1050,12 @@ export default function App() {
   // 뒤로/앞으로 가기
   useEffect(() => {
     const onPop = () => {
+      if (toolNow() !== 'pagefy') return;
+      const late = unsynced.current;
+      unsynced.current = false;
       setViewState(viewOfPath());
+      // 다른 도구를 보는 사이 열린 작업 — 빈 작업 주소로 돌아와도 닫지 않고 주소를 그 작업으로
+      if (late && pageNow('pagefy') === 'job' && !window.location.search && (jobRef.current || viewJobRef.current)) return syncUrlRef.current(true);
       if (routeReady.current) applyRouteRef.current(readRoute());
     };
     window.addEventListener('popstate', onPop);
@@ -1050,6 +1077,7 @@ export default function App() {
   }
 
   async function openPsd(file: File, job?: Job) {
+    if (gone.current) return; // 작업을 찾는 사이 다른 도구로 가서 닫혔다
     closeCurrent();
     // 새 PSD 는 맨 위(PSD 파일·PSD 확인)부터 보이게
     if (!job) window.scrollTo({ top: 0 });
@@ -2027,7 +2055,7 @@ export default function App() {
       <DropGuard />
       {/* 새 PSD 를 올렸는데 같은 제품명 작업이 있을 때 — 기존 작업의 PSD 교체 · 같은 PSD 면 그 작업 열기 · 새 작업 */}
       <ReplacePsdDialog
-        file={swapAsk?.file ?? null}
+        file={(shownTool === 'pagefy' && swapAsk?.file) || null}
         jobs={swapAsk?.jobs ?? []}
         onClose={() => setSwapAsk(null)}
         onReplace={(j, f) => replacePsd(j, f)}
@@ -2039,7 +2067,8 @@ export default function App() {
       />
       {/* 새 PSD 의 확인·설정 — 올리기 화면 위 창. 「마크업 만들기」를 누르면 닫히고 작업 화면으로 */}
       {/* 글자 뺀 배경까지 다 읽은 뒤에 띄운다 — 먼저 띄우면 「합성하는 중」 안내와 확인할 것 목록이 바뀌며 창이 움찔거린다 (2026-12-30 사용자). 그동안은 올리기 칸에 진행 단계 */}
-      {draft && loaded?.notext && (
+      {/* 다른 도구를 보는 동안에는 띄우지 않는다 — 창은 화면 맨 위에 떠서 그 도구를 가린다 */}
+      {shownTool === 'pagefy' && draft && loaded?.notext && (
         <DraftDialog
           key={loaded.file.name + loaded.file.lastModified}
           loaded={loaded}
@@ -2068,7 +2097,7 @@ export default function App() {
         />
       )}
       {/* 「에디터 미리보기」 — 결과 화면 위에 큰 모달로 */}
-      <TesterDialog src={allowed ? testerModal : null} onClose={() => setTesterModal(null)} current={resultTester} findJobs={findJobsWithHtml} onPick={pickForTester} />
+      <TesterDialog src={allowed && shownTool === 'pagefy' ? testerModal : null} onClose={() => setTesterModal(null)} current={resultTester} findJobs={findJobsWithHtml} onPick={pickForTester} />
       {gate === 'checking' && <AccessChecking />}
       <div className="app__main">
         {showLogin ? (

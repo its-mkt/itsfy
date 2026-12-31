@@ -1,0 +1,25 @@
+// Postfy·Notefy 가 같이 쓰는 화면 뼈대 — 패널 여백, 안내 글, 목록 (이름 앞 글자 pf 는 Postfy 에서 시작해 그대로 둔다)
+@use 'tokens' as *;
+
+.pf {
+  fieldset { margin: 0; border: 0; min-width: 0; }
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: $sp-4; }
+  .panel__title { margin: 0; }
+  .actions { margin: 0; }
+  .its-segmented { justify-self: start; max-width: 100%; }
+  .sel-dd { min-width: 0; }
+  fieldset textarea, .pf-slot textarea { min-height: 0; field-sizing: content; } // 글 길이만큼만 (its-ui 기본은 여러 줄 높이)
+}
+.pf-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: $sp-4; align-items: start; }
+.pf-end.actions { justify-content: flex-end; }
+.pf-why { display: inline-flex; align-items: center; gap: $sp-1; margin: 0; color: var(--sub); font-size: $fs-sm; }
+.pf-h3 { margin: $sp-3 0 0; font-size: $fs-md; font-weight: 600; }
+
+// 목록
+.pf-list {
+  display: grid; gap: $sp-row; margin: 0; padding: 0; list-style: none;
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: $sp-3; align-items: center; padding: $sp-3 $sp-4; background: var(--tile); }
+  li > div { display: grid; gap: $sp-1; }
+  a { display: grid; gap: $sp-1; color: inherit; text-decoration: none; &:hover b { text-decoration: underline; } }
+  small { color: var(--sub); font-size: $fs-xs; }
+}

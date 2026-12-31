@@ -46,6 +46,7 @@
   .its-dropdown-value { overflow: hidden; text-overflow: ellipsis; }
   &--md .its-dropdown-trigger { font-size: 0.875rem; font-weight: 500; }
   .its-dropdown-menu { z-index: 70; } // 창 안에서 연 목록도 위로
+  .its-dropdown-group ~ .its-dropdown-opt { padding-left: 1.25rem; } // 묶음 제목 아래 항목은 들여 쓴다 (제목 앞의 「전체」는 그대로)
 }
 
 // ---- 선택 상자 (Select) — Radix Themes Select.Trigger variant="surface" ----

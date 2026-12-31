@@ -3,6 +3,7 @@
 export const PAGES = {
   pagefy: ['jobs', 'job', 'help', 'admin'],
   postfy: ['list', 'help', 'post'],
+  notefy: ['list', 'help', 'note'],
 } as const;
 export type PageTool = keyof typeof PAGES;
 export type PageOf<T extends PageTool> = (typeof PAGES)[T][number];

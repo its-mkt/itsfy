@@ -1,13 +1,13 @@
 // Postfy 글 저장 — 규칙(누가 무엇을 바꿀 수 있는지)과 DB(postfy_posts) 읽고 쓰기. Node·Deno 공용
 // 표: supabase/migrations/20261231_postfy.sql (RLS 켬·정책 없음 → 함수가 service_role 로만)
-import { type Post, type PostStatus, type PostSummary, STATUS_NAME, SOURCE_MAX, isReadyType } from '../../shared/post.ts';
+import { type Post, type PostStatus, type PostSummary, STATUS_NAME, SOURCE_MAX, BRANDS, CHANNEL_NAME, isReadyType } from '../../shared/post.ts';
 import { approvedStatus, checkPost, isApproved, settle } from '../../shared/postCheck.ts';
 
 export const PAGE_SIZE = 20;
 export const TRASH_DAYS = 30;
 const DAY = 86_400_000;
 
-export interface ListQuery { status?: PostStatus; type?: string; q?: string; page: number; trash: boolean }
+export interface ListQuery { status?: PostStatus; types?: string[]; q?: string; page: number; trash: boolean }
 export interface Row { post: Post; deletedAt: string | null }
 export interface PostStore {
   list(q: ListQuery): Promise<{ items: PostSummary[]; total: number }>;
@@ -44,11 +44,12 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export function checkInput(p: Post): string | null {
   if (!isObj(p) || !UUID.test(p.id ?? '') || !isReadyType(p.type) || !Object.hasOwn(STATUS_NAME, p.status ?? '')) return '글 값이 올바르지 않습니다.';
   if (!isStr(p.label) || !p.label.trim() || [...p.label].length > 120) return '글 이름을 1~120자로 적으세요.';
-  if (!isStr(p.sourceText) || p.sourceText.length > SOURCE_MAX) return `원자료가 너무 깁니다. ${SOURCE_MAX.toLocaleString()}자 이내로 줄이세요.`;
+  if (!isStr(p.sourceText) || p.sourceText.length > SOURCE_MAX) return `원본 자료가 너무 깁니다. ${SOURCE_MAX.toLocaleString()}자 이내로 줄이세요.`;
   const arrs = [p.images, p.channels, p.overrides].every(Array.isArray);
   const objs = [p.facts, p.main, p.social, p.prevContent, p.nameCheck].every((v) => orNull(v, isObj)) && isObj(p.links) && isObj(p.published);
   const strs = [p.maskedCustomer, p.factsConfirmedAt, p.factsHash, p.mainHash].every((v) => orNull(v, isStr));
   if (!arrs || !objs || !strs || typeof p.revealCustomer !== 'boolean' || typeof p.noCustomer !== 'boolean' || !Number.isFinite(p.costUsd)) return '글 값이 올바르지 않습니다.';
+  if ((p.brand !== undefined && !Object.hasOwn(BRANDS, p.brand)) || (p.consent !== undefined && typeof p.consent !== 'boolean') || !p.channels.every((c) => Object.hasOwn(CHANNEL_NAME, c)) || (p.links.more !== undefined && !(Array.isArray(p.links.more) && p.links.more.every((l) => isObj(l) && isStr(l.label) && isStr(l.url))))) return '글 값이 올바르지 않습니다.';
   if ((p.facts && !Array.isArray(p.facts.facts)) || (p.main && !Array.isArray(p.main.sections)) || (p.social && !Array.isArray(p.social.cards))) return '글 값이 올바르지 않습니다.';
   return null;
 }
@@ -57,7 +58,7 @@ export function checkInput(p: Post): string | null {
 function accept(p: Post, before: Post | null, by: string, at: string): Post {
   const old = new Map((before?.overrides ?? []).map((o) => [`${o.code}|${o.text}`, o]));
   const next: Post = {
-    id: p.id, type: before?.type ?? p.type, label: p.label, status: p.status, maskedCustomer: p.maskedCustomer, noCustomer: p.noCustomer, sourceText: p.sourceText, facts: p.facts, factsConfirmedAt: p.factsConfirmedAt, factsHash: p.factsHash,
+    id: p.id, type: before?.type ?? p.type, label: p.label, status: p.status, maskedCustomer: p.maskedCustomer, noCustomer: p.noCustomer, brand: p.brand, consent: p.consent, sourceText: p.sourceText, facts: p.facts, factsConfirmedAt: p.factsConfirmedAt, factsHash: p.factsHash,
     main: p.main, social: p.social, mainHash: p.mainHash, prevContent: p.prevContent, images: p.images, channels: p.channels, revealCustomer: p.revealCustomer,
     nameCheck: p.nameCheck && { at: p.nameCheck.at, contentHash: p.nameCheck.contentHash, by: p.nameCheck.contentHash === before?.nameCheck?.contentHash ? before.nameCheck.by : by },
     overrides: p.overrides.map((o) => old.get(`${o.code}|${o.text}`) ?? { code: String(o.code), text: String(o.text), by, at }),
@@ -161,7 +162,7 @@ export function restStore(cfg: { url: string; key: string }): PostStore {
     async list(q) {
       // 검색어의 * % _ \ 는 와일드카드라 뺀다
       const word = (q.q ?? '').replace(/[*%_\\]/g, ' ').trim();
-      const where = [q.trash ? 'deleted_at=not.is.null' : 'deleted_at=is.null', q.status && `status=eq.${e(q.status)}`, q.type && `type=eq.${e(q.type)}`, word && `label=ilike.${e(`*${word}*`)}`].filter(Boolean).join('&');
+      const where = [q.trash ? 'deleted_at=not.is.null' : 'deleted_at=is.null', q.status && `status=eq.${e(q.status)}`, q.types?.length && `type=in.(${q.types.map(e).join(',')})`, word && `label=ilike.${e(`*${word}*`)}`].filter(Boolean).join('&');
       const r = await call(`?select=id,type,label,status,created_by,updated_by,created_at,updated_at,deleted_at,masked:data->>maskedCustomer,cost:data->costUsd&${where}&order=updated_at.desc,id.desc&limit=${PAGE_SIZE}&offset=${q.page * PAGE_SIZE}`, { prefer: 'count=exact', ok: [416] });
       const total = Number(r.headers.get('content-range')?.split('/')[1]) || 0;
       const rows = r.status === 416 ? [] : ((await r.json()) as (DbRow & { masked: string | null; cost: number | null })[]);

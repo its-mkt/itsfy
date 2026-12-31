@@ -1,0 +1,80 @@
+// Notefy 화면 — 뼈대는 Postfy 와 같은 styles/_tool.scss
+@use '../styles/tokens' as *;
+
+.nf textarea { min-height: 0; field-sizing: content; } // 글 길이만큼만
+.nf-audio { width: 100%; height: 2.5rem; }
+.nf-script { max-height: 28rem; overflow: auto !important; line-height: 1.7; }
+.nf-swap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: $sp-2; align-items: center; @media (max-width: 640px) { grid-template-columns: minmax(0, 1fr); } }
+.nf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: $sp-3; }
+
+// 정리한 문서
+.nf-team { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: $sp-3; .pf-why { overflow-wrap: anywhere; } }
+.nf-result { scroll-margin-top: 5rem; } // 머리에 가리지 않게
+.nf-doc {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: $sp-2; max-width: 52rem; line-height: 1.7; overflow-wrap: anywhere;
+  h3, h4, h5, p, ul { margin: 0; }
+  h3 { font-size: $fs-lg; font-weight: 700; }
+  h4 { margin-top: $sp-4; font-size: 1rem; font-weight: 700; }
+  h5 { margin-top: $sp-2; font-size: $fs-md; font-weight: 600; }
+  ul { padding-left: 1.25rem; list-style: disc; }
+  p { white-space: pre-wrap; }
+  &__info { color: var(--sub); font-size: $fs-sm; }
+  table { width: 100%; border-collapse: collapse; font-size: $fs-md; }
+  th, td { padding: $sp-2 $sp-3; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: var(--tile); font-weight: 600; white-space: nowrap; }
+}
+.nf-todo {
+  display: grid; grid-template-columns: minmax(0, 1fr) 9rem 9rem auto; gap: $sp-2; align-items: center;
+  @media (max-width: 640px) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; > :first-child { grid-column: 1 / -1; } }
+}
+.nf-kind { width: 100%; max-width: 20rem; }
+.nf-scroll { overflow-x: auto; }
+.nf-checks { margin: 0; padding-left: 1.25rem; list-style: disc; }
+
+// 회의 보고서 — 표 색은 마케팅팀이 쓰던 워드 양식 그대로 (reportOut.ts 와 같은 값)
+.nf-report {
+  h3 { margin-top: $sp-5; padding-top: $sp-4; border-top: 2px solid var(--line); &:first-child { margin-top: 0; padding-top: 0; border-top: 0; } }
+  li { margin: $sp-2 0; > b, > span { display: block; } }
+  table { min-width: 34rem; table-layout: fixed; }
+  th, td { border: 1px solid var(--line); text-align: center; vertical-align: middle; }
+  th { background: #215e99; color: #fff; }
+  .is-text { text-align: left; }
+  tbody tr:nth-child(even) td:not(.is-merged) { background: #dae9f7; color: #111; }
+}
+.nf-basis {
+  display: grid; gap: $sp-3; max-width: 52rem; line-height: 1.7; overflow-wrap: anywhere;
+  p { margin: 0; }
+  section > ul { display: grid; gap: $sp-3; margin: $sp-2 0 0; padding: 0; list-style: none; }
+}
+.nf-said {
+  display: grid; gap: $sp-1; margin: $sp-1 0 0; padding: 0; list-style: none; color: var(--sub); font-size: $fs-sm;
+  li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: $sp-2; align-items: baseline; }
+  button { display: inline-flex; align-items: center; gap: $sp-1; padding: 0; border: 0; background: none; color: var(--acc); font: inherit; cursor: pointer; svg { width: .75rem; height: .75rem; } &:hover { text-decoration: underline; } }
+  q { quotes: none; }
+}
+.nf-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: $sp-2; padding: $sp-4; background: var(--tile); small { color: var(--sub); font-weight: 400; } .pf-h3 { margin: 0; } }
+.nf-changes {
+  display: grid; gap: $sp-3; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere;
+  li { display: grid; gap: $sp-1; }
+  > li { padding: $sp-3; border: 1px solid var(--line); background: var(--card); &.is-done { opacity: .6; } }
+  p { margin: 0; }
+  del { color: var(--sub); }
+  ins { text-decoration: none; font-weight: 600; }
+  &__top { display: flex; flex-wrap: wrap; align-items: center; gap: $sp-2; }
+}
+.nf-entry { grid-template-columns: minmax(0, 1fr) auto; align-items: center; > textarea, > :last-child { grid-column: 1 / -1; } }
+.nf-entry--role { grid-template-columns: 6rem minmax(0, 1fr) auto; }
+.nf-page { display: block; width: 100%; max-width: 56rem; border: 1px solid var(--line); background: #fff; }
+.nf-task { grid-template-columns: 6rem minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; > :last-child { grid-column: 1 / -1; } > .its-btn { grid-column: -2; } @media (max-width: 640px) { grid-template-columns: 6rem minmax(0, 1fr) auto; > .its-btn { grid-row: 1; } > :nth-last-child(3):nth-child(3) { grid-column: 1 / -1; grid-row: 2; } } }
+.nf-topic { display: grid; gap: $sp-2; padding: $sp-3; background: var(--tile); }
+.nf-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: $sp-2; > .its-btn { justify-self: start; } }
+.nf-head--field { flex-wrap: nowrap; > :first-child { flex: 1; min-width: 0; } }
+.nf-add { justify-self: start; }
+
+// 녹음을 올리면 뜨는 창 (ListenDialog)
+.its-modal.pf-dialog.nf-dialog { grid-template-columns: minmax(0, 1fr); gap: $sp-4; max-width: 44rem; max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.nf-last {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: $sp-3; align-items: center; padding: $sp-3; background: var(--tile);
+  > p { margin: 0; max-height: 4.8em; overflow: hidden; display: flex; flex-direction: column-reverse; font-size: $fs-sm; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; } // 넘치면 끝부분이 보이게
+  @media (max-width: 640px) { grid-template-columns: minmax(0, 1fr); > .its-btn { justify-self: start; } }
+}

@@ -1,35 +1,37 @@
 // 사진 올리기 (docs/postfy-plan.md 10-1) — 브라우저에서 다시 그려 JPEG 로 만든다. 그러면서 촬영 위치·기기 정보(EXIF)와 원래 파일 이름이 빠진다
 // 올리는 일은 Pagefy 와 같은 /upload/* (core/upload.ts). 이미 있는 파일은 덮어쓰지 않는다
-import { type Post, type PostImage, dateOf, productOf } from '../../../shared/post';
+import { type Post, type PostImage, POST_TYPES, dateOf, subjectOf } from '../../../shared/post';
 import { imageBaseUrl } from '../../../shared/types';
 import { DEFAULT_PUBLIC_ROOT, type UploadTarget, type UploadedItem, uploadCheck, uploadFiles, uploadRemove, uploadVerify } from '../../lib/api';
 import { toBase64, fitSize } from '../../lib/revisionImages';
 import { kstDate, toSlug } from '../../lib/util';
 
 export type Role = PostImage['role'];
-const BOARD = 'case-study';
+type Of = Pick<Post, 'facts' | 'images'> & Partial<Pick<Post, 'type'>>;
+/** 게시판 폴더 — 자료실에 올리는 글은 자료실로 */
+const boardOf = (p: Of) => (p.type && POST_TYPES[p.type].itket === 'digest' ? 'archives' : 'case-study');
 /** 본문 폭(최대 1200px)보다 큰 사진은 줄인다 */
 const MAX_PX = 1600;
 const NO: Record<Role, string> = { thumb: 's00', photo: 's01', product: 's02' };
 
 /** 글의 이미지 폴더 — 이미 올린 이미지가 있으면 그 폴더를 그대로 (날짜·제품을 고쳐도 폴더가 나뉘지 않게) */
-export function folderOf(p: Pick<Post, 'facts' | 'images'>, today = kstDate()): { year: string; slug: string } {
+export function folderOf(p: Of, today = kstDate()): { year: string; slug: string } {
   for (const i of p.images) {
-    const m = new RegExp(`/post/itket/${BOARD}/(20\\d{2})/([a-z0-9]+(?:-[a-z0-9]+)*)/`).exec(i.url);
+    const m = new RegExp(`/post/itket/${boardOf(p)}/(20\\d{2})/([a-z0-9]+(?:-[a-z0-9]+)*)/`).exec(i.url);
     if (m) return { year: m[1], slug: m[2] };
   }
   const d = /(20\d{2})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})/.exec(dateOf(p.facts) ?? '');
   const [y, m, day] = d ? [d[1], d[2].padStart(2, '0'), d[3].padStart(2, '0')] : today.split('-');
-  const product = toSlug(productOf(p.facts) ?? '').slice(0, 60).replace(/-+$/, '') || 'case';
+  const product = toSlug(subjectOf(p.facts)).slice(0, 60).replace(/-+$/, '') || (p.type && !POST_TYPES[p.type].customer ? p.type : 'case');
   return { year: y, slug: `${y}${m}${day}-${product}` };
 }
-export const targetOf = (p: Pick<Post, 'facts' | 'images'>): UploadTarget => {
+export const targetOf = (p: Of): UploadTarget => {
   const { year, slug } = folderOf(p);
-  return { channel: 'itket', slug, publicRoot: DEFAULT_PUBLIC_ROOT, target: 'board', board: BOARD, year };
+  return { channel: 'itket', slug, publicRoot: DEFAULT_PUBLIC_ROOT, target: 'board', board: boardOf(p), year };
 };
-export const folderUrl = (p: Pick<Post, 'facts' | 'images'>) => {
+export const folderUrl = (p: Of) => {
   const { year, slug } = folderOf(p);
-  return `${imageBaseUrl({ publicRoot: DEFAULT_PUBLIC_ROOT, channel: 'itket', slug, target: 'board', board: BOARD, rev: `${year}0101` })}/`;
+  return `${imageBaseUrl({ publicRoot: DEFAULT_PUBLIC_ROOT, channel: 'itket', slug, target: 'board', board: boardOf(p), rev: `${year}0101` })}/`;
 };
 
 /** 서버에 없는 번호로 파일 이름을 정한다 */

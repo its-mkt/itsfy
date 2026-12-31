@@ -15,6 +15,7 @@ import { type UploadFile, type UploadTarget, checkFolder, checkTarget, deleteFil
 import { localFtpConfig, nodeDial, readSecretsFile } from './ftpNode.ts';
 import { checkGoodsNo, fetchGoods, godoConfigFrom } from '../core/godo.ts';
 import { localBudget, opsRouter } from './opsLocal.ts';
+import { noteRouter } from './note.ts';
 import { postRouter } from './post.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -23,7 +24,7 @@ const MOCK = process.env.MOCK === '1';
 const hasKey = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 
 const app = express();
-/** 배포 주소 앞 경로. 화면은 /itsfy/pagefy/ · /itsfy/postfy/, API 는 /itsfy/api/… (개발 중 Vite 프록시용 /api/… 도 같이 받는다) */
+/** 배포 주소 앞 경로. 화면은 /itsfy/<도구>/, API 는 /itsfy/api/… (개발 중 Vite 프록시용 /api/… 도 같이 받는다) */
 const BASE_PATH = '/itsfy';
 const api = express.Router();
 // 다른 사이트가 DNS 를 바꿔 이 PC 의 서버를 부르는 것 막기 (API 키로 Claude 를 부르는 /plan·/section 도): 주소가 localhost·127.0.0.1 일 때만
@@ -224,6 +225,7 @@ api.post('/godo/goods', express.json(), async (req, res) => {
 api.use(opsRouter);
 // Postfy — 블로그·SNS 글 (server/post.ts)
 api.use('/post', postRouter(hasKey));
+api.use('/note', noteRouter(hasKey));
 
 app.use('/api', api);
 app.use(`${BASE_PATH}/api`, api);

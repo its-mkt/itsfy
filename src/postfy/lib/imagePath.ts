@@ -17,7 +17,7 @@ const encodePath = (path: string) =>
 /** 경로 하나 → 주소. 못 바꾸면 error */
 export function toImageUrl(raw: string): { url: string; error?: undefined } | { url?: undefined; error: string } {
   const s = raw.trim().replace(/^["'<]+|["'>]+$/g, '').trim();
-  if (/^file:|^[a-z]:[\\/]/i.test(s)) return { error: '이 PC 안의 파일입니다. 알드라이브로 이미지 서버에 올린 뒤 그 경로를 넣거나, 「글 고치기」의 「PC에서 사진 올리기」를 쓰세요.' };
+  if (/^file:|^[a-z]:[\\/]/i.test(s)) return { error: '이 PC 안의 파일입니다. 알드라이브로 이미지 서버에 올린 뒤 그 경로를 넣거나, 「점검·복사」의 「PC에서 사진 올리기」를 쓰세요.' };
   const p = s.replace(/\\/g, '/');
   const m = /^(?:(https?|ftp):\/\/)?(.*)$/i.exec(p)!;
   const scheme = m[1]?.toLowerCase();

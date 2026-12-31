@@ -4,7 +4,7 @@ import { PAGES, pageIn, pageUrl } from '../shared/pages';
 describe('화면 주소', () => {
   it('주소를 만들고 다시 읽으면 같은 메뉴', () => {
     for (const base of ['/', '/itsfy/', '/pagefy/'])
-      for (const tool of ['pagefy', 'postfy'] as const) {
+      for (const tool of ['pagefy', 'postfy', 'notefy'] as const) {
         expect(pageIn(base, tool, pageUrl(base, tool))).toBe('');
         for (const p of PAGES[tool]) expect(pageIn(base, tool, pageUrl(base, tool, p as never))).toBe(p);
       }

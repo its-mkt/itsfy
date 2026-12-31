@@ -13,7 +13,7 @@ export function fileStore(file: string): PostStore {
   return {
     async list(q) {
       const all = read()
-        .filter((r) => !!r.deletedAt === q.trash && (!q.status || r.post.status === q.status) && (!q.type || r.post.type === q.type) && (!q.q || r.post.label.toLowerCase().includes(q.q.trim().toLowerCase())))
+        .filter((r) => !!r.deletedAt === q.trash && (!q.status || r.post.status === q.status) && (!q.types?.length || q.types.includes(r.post.type)) && (!q.q || r.post.label.toLowerCase().includes(q.q.trim().toLowerCase())))
         .sort((a, b) => b.post.updatedAt.localeCompare(a.post.updatedAt));
       return { total: all.length, items: all.slice(q.page * PAGE_SIZE, (q.page + 1) * PAGE_SIZE).map((r) => summaryOf(r.post, r.deletedAt)) };
     },

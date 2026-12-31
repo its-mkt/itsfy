@@ -10,7 +10,8 @@ import ProfileMenu from '../components/ProfileMenu';
 import ToolSidebar from '../components/ToolSidebar';
 import { AUTH, CLOUD } from '../lib/api';
 import { inApp } from '../lib/menu';
-import { pageNow, urlOf } from '../lib/tools';
+import { useToolWork } from '../lib/toolShell';
+import { pageNow, toolNow, urlOf } from '../lib/tools';
 import { supabase } from '../lib/supabase';
 import { useAccess } from '../lib/useAccess';
 import logo from '../assets/pagefy.svg';
@@ -21,8 +22,9 @@ import SourceForm from './components/SourceForm';
 import PostHelp from './components/PostHelp';
 import PostList from './components/PostList';
 import PostPage from './components/PostPage';
+import './postfy.scss';
 
-const INTRO = { name: 'Postfy', lead: '납품·설치 자료를 아이티켓·블로그·SNS 에 올릴 글로 바꿉니다.', point: '고객사 이름은 이 PC 브라우저 안에서 가림' };
+const INTRO = { name: 'Postfy', lead: '구축사례·기술자료·기업소식·프로모션 자료를 채널별 글로 바꿉니다.', point: '고객사 이름은 이 PC 브라우저 안에서 가림' };
 
 /** 주소: /postfy/(새 글) · list/ · help/ · post/?id=<글> (shared/pages.ts) */
 const route = () => {
@@ -41,19 +43,29 @@ export default function PostApp() {
   const [health, setHealth] = useState<PostHealth | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** 사진을 올리거나 지우는 중 */
+  const [uploading, setUploading] = useState(false);
   const [save, setSave] = useState<Save>({ state: 'saved' });
   /** 고객사 실명 — 이 화면 메모리에만. 저장·전송하지 않는다 */
   const [names, setNames] = useState<Record<string, string[]>>({});
+  /** 새 글에 적던 내용이 있는지 — 메뉴나 도구를 옮겨도 남긴다 (실명이 있어 저장하지 않고 화면에만 둔다). 글을 만들면 formNo 를 올려 비운다 */
+  const [draft, setDraft] = useState(false);
+  const [formNo, setFormNo] = useState(0);
   const saver = useRef<Saver | null>(null);
   /** 저장할 것이 없는 글 (서버에서 받은 그대로이거나 이미 저장을 맡긴 것) */
   const clean = useRef<Post | null>(null);
   /** 지금 열어 둔 글 — 이미 받았으면 다시 읽지 않는다 */
   const opened = useRef('');
-  /** 방금 만든 글 — 열자마자 사실을 뽑는다 */
-  const fresh = useRef('');
+  /** 방금 만든 글 — 열자마자 글을 만든다 */
+  const fresh = useRef({ id: '', note: '' });
   const held = useRef(false);
+  /** 새 글을 서버에 만드는 중 */
+  const creating = useRef(false);
+  /** 다른 도구를 보는 사이 만들어진 글의 주소 — 돌아오면 연다 */
+  const later = useRef('');
 
   const go = useCallback((url: string) => {
+    if (toolNow() !== 'postfy') return void (later.current = url); // 기다리는 사이 다른 도구로 갔으면 그 화면을 바꾸지 않는다
     window.history.pushState(null, '', url);
     setAt(route());
   }, []);
@@ -76,7 +88,12 @@ export default function PostApp() {
   }, [show]);
 
   useEffect(() => {
-    const on = () => setAt(route());
+    const on = () => {
+      if (toolNow() !== 'postfy') return;
+      if (later.current && !pageNow('postfy')) window.history.replaceState(null, '', later.current);
+      later.current = '';
+      setAt(route());
+    };
     window.addEventListener('popstate', on);
     return () => window.removeEventListener('popstate', on);
   }, []);
@@ -102,13 +119,19 @@ export default function PostApp() {
   }, [at, allowed, load]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (!busy && !saver.current?.dirty && !held.current) return;
+      if (!busy && !uploading && !draft && !saver.current?.dirty && !held.current) return;
       void saver.current?.flush();
       e.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [busy]);
+  }, [busy, uploading, draft]);
+
+  const saving = save.state === 'waiting' || save.state === 'saving';
+  useToolWork('postfy', busy || uploading || saving ? '작업 중' : save.state !== 'saved' || draft ? '저장 안 됨' : '', {
+    busy: () => busy || uploading || draft || creating.current || !!saver.current?.dirty || held.current,
+    back: () => (post && !creating.current && !(draft && at.view === 'new') ? postUrl(post.id) : urlOf('postfy')),
+  });
 
   // 바뀌면 저장을 맡긴다. 글에 고객사 실명이 있으면 지울 때까지 보내지 않는다
   const mine = post ? names[post.id] : undefined;
@@ -122,13 +145,20 @@ export default function PostApp() {
   }, [post, mine]);
   const update = useCallback((id: string, f: (p: Post) => Post) => setPost((p) => (p?.id === id ? settle(p, f(p)) : p)), []);
 
-  const start = async (p: Post, n: string[]) => {
-    await saver.current?.flush();
-    const made = await createPost(p);
-    fresh.current = made.id;
-    setNames((m) => ({ ...m, [made.id]: n }));
-    show(made);
-    go(postUrl(made.id));
+  const start = async (p: Post, n: string[], note: string) => {
+    creating.current = true;
+    try {
+      await saver.current?.flush();
+      const made = await createPost(p);
+      fresh.current = { id: made.id, note };
+      setNames((m) => ({ ...m, [made.id]: n }));
+      show(made);
+      setDraft(false);
+      setFormNo((x) => x + 1);
+      go(postUrl(made.id));
+    } finally {
+      creating.current = false;
+    }
   };
   const approve = async (p: Post) => {
     const s = saver.current!;
@@ -175,9 +205,11 @@ export default function PostApp() {
           actions={
             <>
               {health?.mock && <StatusBadge level="warn" size="sm">MOCK 모드 (Claude 호출 안 함)</StatusBadge>}
+              {!!health?.ruleCopies?.length && <StatusBadge level="warn" size="sm" title={health.ruleCopies.join(', ')}>글쓰기 규칙: 원본 대신 사본 사용 ({health.ruleCopies.length}개)</StatusBadge>}
               {health && !health.mock && (
                 <span className="badge header__info">
                   <span>{health.model}</span>
+                  {health.rulesAt && <><span className="header__info-sep" aria-hidden="true" /><span>규칙 {new Date(health.rulesAt).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })} 수정본</span></>}
                   {b && <><span className="header__info-sep" aria-hidden="true" /><span>남은 한도 ${Math.max(0, b.capUsd - b.spentUsd).toFixed(1)} / ${b.capUsd}</span></>}
                 </span>
               )}
@@ -203,7 +235,7 @@ export default function PostApp() {
             {b && !health?.mock && (b.blocked || (!b.unblocked && b.spentUsd >= b.capUsd * BUDGET_WARN_RATIO)) && (
               <Notice tone={b.blocked ? 'error' : 'warn'}>{b.blocked ? '이번 달 사용 한도에 닿아 새로 만들 수 없습니다. 저장한 글은 그대로 열고 고치고 복사할 수 있습니다.' : '이번 달 사용액이 한도의 80%를 넘었습니다. Pagefy 와 함께 쓰는 한도입니다.'}</Notice>
             )}
-            {at.view === 'new' && <SourceForm disabled={off} onStart={start} />}
+            <div hidden={at.view !== 'new'} onChange={() => setDraft(true)}><SourceForm key={formNo} disabled={off} onStart={start} /></div>
             {at.view === 'help' && <PostHelp />}
             {at.view === 'list' && <PostList before={flush} href={postUrl} onOpen={(id) => go(postUrl(id))} onNew={() => go(urlOf('postfy'))} onGone={(id) => { if (saver.current?.id === id) { saver.current = null; setPost(null); } }} />}
             {at.view === 'post' && !post && !error && <p className="pf-why" role="status"><Spinner /> 글을 읽는 중</p>}
@@ -218,7 +250,7 @@ export default function PostApp() {
                 {save.state === 'error' && 'message' in save && <ErrorHelpBox title="글을 저장하지 못했습니다" error={save.message}><Button size="sm" icon={RotateCcw} onClick={() => void flush()}>다시 저장</Button></ErrorHelpBox>}
                 <PostPage
                   key={post.id} post={post} names={mine ?? []} fresh={fresh} saved={SAVE_TEXT[save.state] ?? '저장 안 됨'} blocked={off}
-                  onNames={(n) => setNames((m) => ({ ...m, [post.id]: n }))} update={(f) => update(post.id, f)} onApprove={approve} onBusy={setBusy}
+                  onNames={(n) => setNames((m) => ({ ...m, [post.id]: n }))} update={(f) => update(post.id, f)} onApprove={approve} onBusy={setBusy} onUploading={setUploading}
                 />
               </>
             )}

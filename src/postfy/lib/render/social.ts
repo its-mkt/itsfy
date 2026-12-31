@@ -1,5 +1,5 @@
 // 글 → 인스타그램·페이스북·스토리·카드 문구·사내 공지문 (docs/postfy-plan.md 10-3~10-5)
-import { type CardText, type ChannelId, type Post, CHANNEL_NAME, POST_TYPES } from '../../../../shared/post';
+import { type CardText, type ChannelId, type Post, CHANNEL_NAME, POST_TYPES, wantsSns } from '../../../../shared/post';
 import { filled } from '../../../../shared/postCheck';
 import { hashtagLine } from './blog';
 
@@ -9,10 +9,16 @@ export function renderSocial(p: Post) {
   return {
     instagram: social?.instagram ?? '',
     instagramComment: tags,
-    facebook: social ? `${social.facebook}\n\n${tags}` : '',
+    facebook: social?.facebook ? `${social.facebook}\n\n${tags}` : '',
     story: social?.story ?? '',
   };
 }
+
+/** 아이티켓에서 올리는 게시판 이름 */
+export const itketBoard = (p: Pick<Post, 'type'>) => {
+  const def = POST_TYPES[p.type];
+  return def.itket === 'digest' ? '자료실' : def.itket === 'title' ? def.name : def.board;
+};
 
 export const cardText = (c: CardText) => [c.title, ...c.lines].join('\n');
 /** 나중에 카드 이미지를 자동으로 만들 때 입력으로 쓸 파일 */
@@ -25,9 +31,9 @@ export function cardsJson(p: Post): string {
 export function renderNotice(p: Post, author: string): { text: string; missing: ChannelId[] } {
   const { social } = filled(p);
   const def = POST_TYPES[p.type];
-  const on = p.channels.filter((c) => c !== 'story');
+  const on = p.channels.filter((c) => c !== 'story' && (wantsSns(p) || (c !== 'instagram' && c !== 'facebook')));
   const url = (c: ChannelId) => p.published[c]?.url.trim() ?? '';
-  const name = (c: ChannelId) => (c === 'itket' ? `아이티켓(${def.board})` : CHANNEL_NAME[c]);
+  const name = (c: ChannelId) => (c === 'itket' ? `아이티켓(${itketBoard(p)})` : c === 'cadkorea' ? '캐드코리아(공지사항)' : CHANNEL_NAME[c]);
   const lines = on.filter((c) => c !== 'blog' && url(c)).map((c) => `▶ ${name(c)} : ${url(c)}`);
   const posted = on.filter((c) => c === 'blog' || url(c)).map((c) => CHANNEL_NAME[c]);
   const text = [
