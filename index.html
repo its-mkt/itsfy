@@ -2,18 +2,13 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pagefy</title>
-    <!-- 로고 원본: its.itket.com 의 icons/pagefy.svg (헤더 로고와 같은 파일, 빌드 때 /pagefy/assets/ 로 들어감) -->
-    <link rel="icon" type="image/svg+xml" href="/src/assets/pagefy.svg" />
-    <!-- 시작하자마자 부르는 서버들 — 연결(DNS·TLS)을 미리 열어 첫 요청을 앞당긴다 (로그인·작업 목록·생성 서버 확인·권한 확인·폰트) -->
-    <link rel="preconnect" href="https://tqxljgmygvanysqnhiar.supabase.co" crossorigin />
-    <link rel="preconnect" href="https://script.google.com" crossorigin />
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+    <title>itsfy</title>
+    <!-- 첫 도구(Pagefy)로 보낸다. 옛 주소의 작업(?markup=…)·메뉴(#jobs)도 그대로 넘긴다 -->
+    <script>
+      location.replace('%BASE_URL%pagefy/' + location.search + location.hash);
+    </script>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <p><a href="%BASE_URL%pagefy/">Pagefy 열기</a></p>
   </body>
 </html>

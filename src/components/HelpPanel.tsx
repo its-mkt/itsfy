@@ -1,4 +1,4 @@
-// 도움말 (주소 #help) — 처음 쓰는 디자이너용: 흐름 · PSD 준비 · 지원 환경 · 자주 묻는 질문 · 문의
+// 도움말 (주소 /pagefy/help/) — 처음 쓰는 디자이너용: 흐름 · PSD 준비 · 지원 환경 · 자주 묻는 질문 · 문의
 // 개발 용어(슬러그·규칙 절 번호·토큰)는 쓰지 않는다. 자세한 마크업 규칙은 공유 폴더 원본 한 곳에만 둔다
 import { SHARED_ROOT } from '../lib/sharedFolder';
 import { Fold } from './ui';

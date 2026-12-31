@@ -1,4 +1,4 @@
-// 관리 화면 (주소 #admin, 광고 인사이트 역할 admin 만) — 이번 달 비용·월 상한, 사용·실패 기록
+// 관리 화면 (주소 /pagefy/admin/, 광고 인사이트 역할 admin 만) — 이번 달 비용·월 상한, 사용·실패 기록
 // 숫자는 함수가 DB(pagefy_runs·settings)에서 모은다 (core/ops.ts). 로컬은 MOCK=1 일 때 예시 숫자
 import { useCallback, useEffect, useState } from 'react';
 import { Button, TextInput, StatusBadge } from '@its-mkt/its-ui';

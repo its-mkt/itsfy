@@ -1,10 +1,23 @@
 # itsfy — 사내 변환 도구 모음 (Pagefy · Postfy)
 
-> 상위 이름은 itsfy, 도구 이름은 Pagefy·Postfy 그대로다. 저장소·폴더 이름은 아직 `pagefy` 다 — GitHub Pages 주소가 저장소 이름을 따라가서, 저장소 이름을 바꾸면 `its.itket.com/pagefy/` 가 바로 끊긴다. 화면 주소를 옮길 때 함께 바꾼다. DB 프로젝트·표·함수 이름은 바꾸지 않는다.
+> 상위 이름은 itsfy, 도구 이름은 Pagefy·Postfy 그대로다. DB 프로젝트·표·함수 이름은 바꾸지 않는다.
+
+## 화면 주소 (2026-12-31)
+
+`/itsfy/<도구>/<메뉴>/` — 목록은 `shared/pages.ts` 한 곳. 메뉴를 더하면 여기에 먼저 적는다 (빌드가 메뉴마다 `index.html` 을 놓는다. 안 적으면 새로고침 때 404).
+
+| 도구 | 첫 화면 | 메뉴 |
+|---|---|---|
+| Pagefy | `/itsfy/pagefy/` | `jobs/` 변환 이력 · `job/?markup=…` 작업 · `help/` · `admin/` |
+| Postfy | `/itsfy/postfy/` | `list/` 글 목록 · `post/?id=…` 글 · `help/` |
+
+- `/itsfy/` 와 옛 메뉴 주소(`#jobs` 등)는 새 주소로 넘어간다. 개발 서버는 앞 경로 없이 `localhost:4000/pagefy/` · `/postfy/`.
+- 앞 경로 `/itsfy/` 는 **저장소 이름**에서 나온다 (배포가 저장소 이름을 받아 빌드 — `deploy.yml` `PAGES_BASE`). 저장소는 아직 `its-mkt/pagefy` 라, 이름을 바꾸기 전에 배포하면 `/pagefy/pagefy/` 가 된다.
+- 저장소 이름을 바꾸는 순서: ① `docs/old-path/index.html` 을 포털 저장소(`its-mkt.github.io`)의 `pagefy/index.html` 로 먼저 배포 → ② 저장소 이름을 `itsfy` 로 → ③ 화면 다시 배포(Actions 의 Run workflow) → ④ 포털 `links.js` 의 Pagefy 주소를 `/itsfy/pagefy/` 로. 함수가 읽는 규칙 주소(`its-mkt/pagefy`)는 GitHub 가 새 이름으로 이어 준다.
 
 ## Pagefy — 통이미지 디자인 → HTML 마크업
 
-**https://its.itket.com/pagefy/** · 저장소 `its-mkt/pagefy` · 폴더 `C:\0.Project\pagefy`
+**https://its.itket.com/pagefy/** (저장소 이름을 바꾸면 `/itsfy/pagefy/`) · 저장소 `its-mkt/pagefy` · 폴더 `C:\0.Project\pagefy`
 
 PSD를 올리면 마케팅팀 규칙(`\\192.168.1.254\마케팅팀\A_상세페이지\` 의 공통 `pagefy.md` + 판매처별 `pagefy-godo.md` · `pagefy-openmarket.md`)대로
 Claude가 상세페이지 HTML을 만들어 주는 웹 서비스.
@@ -33,7 +46,7 @@ cp .env.example .env      # ANTHROPIC_API_KEY 채우기 (console.anthropic.com �
 yarn dev                  # 화면 http://localhost:4000  (로컬 API 서버 1101 같이 켜짐, 로그인 없음)
 ```
 
-- **개발 중에는 꼭 `localhost:4000`** 으로 연다 (2026-11-30 1100 → 4000). `localhost:1101/pagefy/` 는 `yarn build → yarn start` 용(배포 빌드라 요청이 배포된 Supabase 함수로 감)이라, `yarn dev` 중에는 4000 으로 넘긴다 (2026-11-27: 1101 에서 열어 게시판 업로드가 옛 함수로 가 `/data/detail` 로 잡혔던 일)
+- **개발 중에는 꼭 `localhost:4000`** 으로 연다 (2026-11-30 1100 → 4000). `localhost:1101/itsfy/` 는 `yarn build → yarn start` 용(배포 빌드라 요청이 배포된 Supabase 함수로 감)이라, `yarn dev` 중에는 4000 으로 넘긴다 (2026-11-27: 1101 에서 열어 게시판 업로드가 옛 함수로 가 `/data/detail` 로 잡혔던 일)
 - API 키 없이 화면 흐름만 볼 때: `MOCK=1 yarn dev` → Claude를 부르지 않고 예시 결과 (비용 없음)
 - 로컬 화면에서 배포된 Supabase 함수를 쓰려면 `VITE_PAGEFY_CLOUD=1 yarn dev:web` (로그인 필요)
 - 로컬에서도 실제 계정으로 로그인하려면 `.env` 에 `VITE_PAGEFY_LOGIN=1` (생성은 로컬 서버 그대로, 변환 내역은 계정에 저장 — 배포 화면과 같은 표라 MOCK 으로 만든 작업은 자동으로 「테스트」 표시). 바꾼 뒤 `yarn dev` 다시 시작. 로컬은 로그인만 보고 권한 확인(광고 인사이트 whoami)은 건너뛴다 (로컬 서버가 권한을 안 봄, 2026-12-01)
@@ -56,7 +69,7 @@ yarn dev                  # 화면 http://localhost:4000  (로컬 API 서버 110
 
 운영 기록·월 상한·실패 알림(2026-11-24~): 생성마다 `pagefy_runs` 에 비용·결과를 남기고, 월 상한(`pagefy_settings`, 기본 $100)에 닿으면 새 생성을 막는다. (결과 평가 막대는 2026-11-24 화면에서 뺐다 — 팀 내부용이라 필요 없음. `pagefy_feedback` 표와 함수 `/feedback` 은 남아 있지만 쓰지 않는다)
 도입 성과는 「관리」의 월 완료 건수·실패율·1건 평균 비용·평균 소요 시간(`pagefy_runs`)으로 본다.
-admin 계정은 화면 「관리」(`#admin`)에서 보고 상한을 바꾼다. 실패 알림은 `PAGEFY_NOTIFY_URL`·`PAGEFY_NOTIFY_SECRET`·`PAGEFY_NOTIFY_TO` 가 있을 때만.
+admin 계정은 화면 「관리」(`/pagefy/admin/`)에서 보고 상한을 바꾼다. 실패 알림은 `PAGEFY_NOTIFY_URL`·`PAGEFY_NOTIFY_SECRET`·`PAGEFY_NOTIFY_TO` 가 있을 때만.
 표: `supabase/migrations/20261124_pagefy_ops.sql` · 운영·장애 대처: **`docs/operations.md`** · 단위 테스트: `yarn test` (CI 에서도 돈다)
 
 ## 쓰는 법
@@ -104,7 +117,7 @@ core/              생성 공용 코드 (로컬 서버·Supabase 함수가 같�
   validate.ts      요청 검사
 supabase/functions/pagefy/  배포 생성 서버 (index.ts·deno.json. core/·shared/ 는 build:function 이 복사)
 server/            로컬 API 서버 (/api/health·plan·section, MOCK=1 예시 결과, 규칙은 공유 폴더에서 바로 읽음)
-src/postfy/        Postfy 화면 (블로그·SNS 글, /postfy/) — 서버 처리 core/post/api.ts·저장 core/post/store.ts (배포 = Supabase 함수 postfy, 로컬 = server/post.ts + .tmp/postfy.json), 규칙 rules/postfy/
+src/postfy/        Postfy 화면 (블로그·SNS 글, postfy/index.html) — 서버 처리 core/post/api.ts·저장 core/post/store.ts (배포 = Supabase 함수 postfy, 로컬 = server/post.ts + .tmp/postfy.json), 규칙 rules/postfy/
 src/lib/psd/       PSD 읽기 (ag-psd, 웹 워커): extract 값 추출 · composite/effects 글자 뺀 배경 합성 · worker 타일·자르기
 src/lib/api.ts     생성 요청 (배포 = Supabase 함수 + 로그인 토큰, 개발 = /api)
 src/lib/supabase.ts 광고 인사이트와 같은 Supabase·권한 확인

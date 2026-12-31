@@ -30,7 +30,7 @@ export default function ToolSidebar({ current, menu, onHome, homeBusy, view }: P
         <AppBrand
           icon={<img src={logo} alt="" />}
           name="itsfy"
-          href={window.location.pathname}
+          href={TOOLS.find((t) => t.id === current)?.href}
           onClick={goHome}
           linkProps={{ 'aria-disabled': homeBusy || undefined, title: homeBusy ? '만드는 중에는 첫 화면으로 갈 수 없습니다' : '첫 화면으로' }}
         />
@@ -44,7 +44,7 @@ export default function ToolSidebar({ current, menu, onHome, homeBusy, view }: P
                 icon={t.icon}
                 label={t.name}
                 active={t.id === current}
-                href={t.id === current ? window.location.pathname : t.href}
+                href={t.href}
                 onClick={t.id === current ? goHome : undefined}
               />
               {/* 휴대폰 서랍에서만 */}

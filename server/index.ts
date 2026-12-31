@@ -23,8 +23,8 @@ const MOCK = process.env.MOCK === '1';
 const hasKey = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 
 const app = express();
-/** 배포 주소 경로. 화면은 /pagefy/, API 는 /pagefy/api/… (개발 중 Vite 프록시용 /api/… 도 같이 받는다) */
-const BASE_PATH = '/pagefy';
+/** 배포 주소 앞 경로. 화면은 /itsfy/pagefy/ · /itsfy/postfy/, API 는 /itsfy/api/… (개발 중 Vite 프록시용 /api/… 도 같이 받는다) */
+const BASE_PATH = '/itsfy';
 const api = express.Router();
 // 다른 사이트가 DNS 를 바꿔 이 PC 의 서버를 부르는 것 막기 (API 키로 Claude 를 부르는 /plan·/section 도): 주소가 localhost·127.0.0.1 일 때만
 api.use((req, res, next) => {
@@ -228,7 +228,7 @@ api.use('/post', postRouter(hasKey));
 app.use('/api', api);
 app.use(`${BASE_PATH}/api`, api);
 
-// 빌드한 화면(dist)이 있으면 /pagefy/ 에서 같이 서비스 (yarn build → yarn start 로 한 포트에서 사용)
+// 빌드한 화면(dist)이 있으면 /itsfy/ 에서 같이 서비스 (yarn build → yarn start 로 한 포트에서 사용)
 const dist = path.join(HERE, '..', 'dist');
 // yarn dev 중에는 dist 를 내주지 않고 개발 화면(localhost:4000)으로 보낸다.
 // dist 는 배포용 빌드라 모든 요청을 배포된 Supabase 함수로 보낸다 → 로컬에서 고친 서버 기능이 안 쓰인다

@@ -1,4 +1,5 @@
 import { FileText, Images, Mail, PanelsTopLeft, PenLine, type LucideIcon } from 'lucide-react';
+import { type PageOf, type PageTool, pageIn, pageUrl } from '../../shared/pages';
 
 export type ToolId = 'pagefy' | 'postfy' | 'docfy' | 'mailfy' | 'bannerfy';
 
@@ -13,11 +14,14 @@ export interface Tool {
   href?: string;
 }
 
-const BASE = import.meta.env.BASE_URL;
+/** 도구·메뉴 주소 (shared/pages.ts) */
+export const urlOf = <T extends PageTool>(tool: T, page?: PageOf<T> | '') => pageUrl(import.meta.env.BASE_URL, tool, page);
+/** 지금 주소의 메뉴 — 첫 화면이면 빈 값 */
+export const pageNow = <T extends PageTool>(tool: T) => pageIn(import.meta.env.BASE_URL, tool, window.location.pathname);
 
 export const TOOLS: Tool[] = [
-  { id: 'pagefy', name: 'Pagefy', icon: PanelsTopLeft, ready: true, href: BASE },
-  { id: 'postfy', name: 'Postfy', icon: PenLine, ready: true, href: `${BASE}postfy/` },
+  { id: 'pagefy', name: 'Pagefy', icon: PanelsTopLeft, ready: true, href: urlOf('pagefy') },
+  { id: 'postfy', name: 'Postfy', icon: PenLine, ready: true, href: urlOf('postfy') },
   { id: 'docfy', name: 'Docfy', icon: FileText, ready: false },
   { id: 'mailfy', name: 'Mailfy', icon: Mail, ready: false },
   { id: 'bannerfy', name: 'Bannerfy', icon: Images, ready: false },

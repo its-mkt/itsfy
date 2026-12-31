@@ -5,12 +5,13 @@ import type { HealthInfo } from '../../shared/types';
 import { BUDGET_WARN_RATIO, type BudgetInfo } from '../../shared/ops';
 import { CLOUD } from '../lib/api';
 import { inApp, menuItems } from '../lib/menu';
+import { urlOf } from '../lib/tools';
 import ProfileMenu, { type ProfileUser } from './ProfileMenu';
 import { Tip, TipWrap } from './ui';
 import logo from '../assets/pagefy.svg';
 
 /**
- * 화면 (주소 #jobs · #job · #help · #admin, 없으면 만들기). 옛 주소 #tester 는 변환 이력으로 넘긴다 (2026-11-30 메뉴에서 뺌).
+ * 화면 (주소 /pagefy/jobs/ · job · help · admin, 없으면 만들기 — shared/pages.ts). 옛 주소 #tester 는 변환 이력으로 넘긴다 (2026-11-30 메뉴에서 뺌).
  * job = 목록에서 연 작업 페이지 — 메뉴에 없는 별도 화면이라 어느 메뉴도 켜지지 않는다 (목록은 「변환 내역」 메뉴로)
  */
 export type View = 'work' | 'jobs' | 'job' | 'help' | 'admin';
@@ -48,7 +49,7 @@ export default function Header({ health, error, user, onLogout, onNewPsd, newPsd
       // 로고는 사이드바 맨 위에 있다 (2026-12-30 사용자) — 사이드바가 없는 로그인·권한 확인 화면에서만 머리에 둔다
       brand={
         hasSidebar ? undefined : (
-          <AppBrand icon={<img src={logo} alt="" />} name={<span role="heading" aria-level={1}>Pagefy</span>} href={window.location.pathname} onClick={onHome && inApp(onHome)} linkProps={{ 'aria-disabled': homeBusy || undefined }} />
+          <AppBrand icon={<img src={logo} alt="" />} name={<span role="heading" aria-level={1}>Pagefy</span>} href={urlOf('pagefy')} onClick={onHome && inApp(onHome)} linkProps={{ 'aria-disabled': homeBusy || undefined }} />
         )
       }
       // 화면에는 휴대폰에서만 보인다 (넓은 화면은 사이드바에 켜진 도구 이름이 있다)

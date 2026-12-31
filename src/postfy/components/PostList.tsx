@@ -14,7 +14,7 @@ export const who = (email: string | null) => (!email || email === 'local' ? '이
 const STATUS = [{ value: '', label: '모든 상태' }, ...Object.entries(STATUS_NAME).map(([value, label]) => ({ value, label }))];
 const TYPES = [{ value: '', label: '모든 유형' }, ...Object.entries(POST_TYPES).map(([value, t]) => ({ value, label: t.name }))];
 
-export default function PostList({ before, onOpen, onNew, onGone }: { /** 목록을 읽기 전에 끝낼 일 (남은 저장) */ before: () => Promise<unknown>; onOpen: (id: string) => void; onNew: () => void; onGone: (id: string) => void }) {
+export default function PostList({ before, href, onOpen, onNew, onGone }: { /** 목록을 읽기 전에 끝낼 일 (남은 저장) */ before: () => Promise<unknown>; href: (id: string) => string; onOpen: (id: string) => void; onNew: () => void; onGone: (id: string) => void }) {
   const [q, setQ] = useState({ q: '', status: '', type: '', page: 0, trash: false });
   const [word, setWord] = useState('');
   const [data, setData] = useState<{ items: PostSummary[]; total: number } | null>(null);
@@ -92,7 +92,7 @@ export default function PostList({ before, onOpen, onNew, onGone }: { /** 목록
             );
             return (
               <li key={p.id}>
-                {p.deletedAt ? <div>{info}</div> : <a href={`#post=${p.id}`} onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); onOpen(p.id); } }}>{info}</a>}
+                {p.deletedAt ? <div>{info}</div> : <a href={href(p.id)} onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); onOpen(p.id); } }}>{info}</a>}
                 <StatusBadge size="sm" level={p.status === 'approved' || p.status === 'published' ? 'ok' : 'neutral'}>{STATUS_NAME[p.status]}</StatusBadge>
                 {p.deletedAt ? <Button size="sm" icon={RotateCcw} aria-label={`${p.label} 복원`} onClick={() => act(() => restorePost(p.id))}>복원</Button> : <Button size="sm" iconOnly icon={Trash2} aria-label={`${p.label} 휴지통으로`} onClick={() => setDel(p)} />}
               </li>

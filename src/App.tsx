@@ -20,6 +20,7 @@ import { busyJobIds, deleteJob, editBase, filterOn, fileKeyOf, findJobsWithHtml,
 import { purgeExpired } from './lib/trash';
 import ToolSidebar from './components/ToolSidebar';
 import { menuItems } from './lib/menu';
+import { pageNow, urlOf } from './lib/tools';
 import Header, { type View } from './components/Header';
 import HelpPanel from './components/HelpPanel';
 import { TesterDialog, type TesterSource } from './components/TesterPanel';
@@ -96,7 +97,7 @@ export interface Result {
 }
 
 // ───── 주소(쿼리) ↔ 화면 ─────
-// GitHub Pages 라 경로(/pagefy/job/…)는 새로고침하면 404 → 쿼리로 둔다
+// 메뉴는 경로(/pagefy/jobs/ · job · help · admin — shared/pages.ts), 어느 작업인지는 쿼리로 둔다 (GitHub Pages 는 미리 놓아 둔 경로만 열린다)
 //   /pagefy/                    첫 화면
 //   /pagefy/?markup=<제품 슬러그>&rev=<rev>   작업 열기 — 슬러그는 이미지 서버 폴더 이름(규칙 6-1)이라 영문이고 안 바뀐다
 //                                          (새로고침해도 다시 열림 — 저장된 계획으로 다시 만들어 Claude 비용 없음)
@@ -128,14 +129,18 @@ function readRoute(): Route {
     trash: q.has('trash'),
   };
 }
-/** 메뉴 화면 (#jobs · #help · #admin) — 작업 주소(?markup=…)와 따로 움직인다 */
 /** 변환 내역 한 페이지 작업 수 */
 const JOB_PAGE = 20;
-const VIEW_OF_HASH: Record<string, View> = { '#jobs': 'jobs', '#job': 'job', '#help': 'help', '#admin': 'admin' };
-const viewOfHash = (): View => {
+/** 화면 주소 (쿼리 앞까지) */
+const pathOf = (v: View) => urlOf('pagefy', v === 'work' ? '' : v);
+/** 2026-12-31 까지의 메뉴 주소(#jobs)와 즐겨찾기 */
+const OLD_HASH: Record<string, View> = { '#jobs': 'jobs', '#job': 'job', '#help': 'help', '#admin': 'admin', '#tester': 'jobs' };
+/** 메뉴 화면 — 작업 주소(?markup=…)와 따로 움직인다 */
+const viewOfPath = (): View => {
   // 옛 메뉴 「쇼핑몰 미리보기」(#tester, 2026-11-30 뺌) 주소·즐겨찾기 → 변환 이력 (거기 머리의 「HTML 붙여넣어 미리보기」로 같은 화면을 연다)
-  if (window.location.hash === '#tester') window.history.replaceState(null, '', window.location.pathname + window.location.search + '#jobs');
-  return VIEW_OF_HASH[window.location.hash] ?? 'work';
+  const old = OLD_HASH[window.location.hash];
+  if (old) window.history.replaceState(null, '', pathOf(old) + window.location.search);
+  return pageNow('pagefy') || 'work';
 };
 function routeUrl(r: Route) {
   const view = r.html ? '&view=html' : '';
@@ -290,7 +295,7 @@ export default function App() {
   // 결과가 같으면 같은 객체 — 메모·등록 주소만 바뀌어도 결과 화면의 확인 상태가 풀리지 않게 (HTML·계획·설정이 바뀔 때만 새로)
   const viewResult = useMemo(() => (viewJob ? noPsdResult(viewJob) : null), [viewJob?.id, viewJob?.html, viewJob?.plan, viewJob?.meta, viewJob?.baseUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   /** 메뉴 화면. 만들기 화면은 숨기기만 하고 그대로 둔다 (도움말을 보고 와도 작업·결과가 그대로) */
-  const [view, setViewState] = useState<View>(viewOfHash);
+  const [view, setViewState] = useState<View>(viewOfPath);
   /** 목록 읽기(refreshJobs)가 지금 화면을 알도록 — 거르기는 변환 내역 화면에서만 건다 */
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -303,7 +308,7 @@ export default function App() {
       closeCurrent();
       setViewJob(null);
     }
-    window.history.pushState(null, '', window.location.pathname + (leaveJob ? '' : window.location.search) + (v === 'work' ? '' : `#${v}`));
+    window.history.pushState(null, '', pathOf(v) + (leaveJob ? '' : window.location.search));
     setViewState(v);
     window.scrollTo({ top: 0 });
   };
@@ -934,10 +939,10 @@ export default function App() {
   function syncUrl(replace = false) {
     const want = routeUrl(currentRoute());
     if (want === window.location.pathname + window.location.search) return;
-    // 작업 페이지로 막 넘어온 빈 주소(#job, 작업 없음)는 그 작업 주소로 바꿔 쓴다 — 뒤로 가기 한 번에 목록으로 (빈 작업 페이지를 거치지 않게)
-    const bareJob = !window.location.search && window.location.hash === '#job';
-    if (replace || bareJob) window.history.replaceState(null, '', want + window.location.hash);
-    else window.history.pushState(null, '', want + window.location.hash);
+    // 작업 페이지로 막 넘어온 빈 주소(/job/, 작업 없음)는 그 작업 주소로 바꿔 쓴다 — 뒤로 가기 한 번에 목록으로 (빈 작업 페이지를 거치지 않게)
+    const bareJob = !window.location.search && pageNow('pagefy') === 'job';
+    if (replace || bareJob) window.history.replaceState(null, '', want);
+    else window.history.pushState(null, '', want);
   }
   // 화면이 바뀌면 주소에 쌓는다 (뒤로 가기로 돌아올 수 있게)
   useEffect(() => {
@@ -950,7 +955,7 @@ export default function App() {
 
   /** 주소대로 화면 맞추기 (처음 열 때·뒤로/앞으로 가기) */
   async function applyRoute(r: Route) {
-    // 메뉴(#help·#admin)만 바뀐 뒤로/앞으로 가기 — 작업 화면은 그대로
+    // 메뉴(/help/·/admin/)만 바뀐 뒤로/앞으로 가기 — 작업 화면은 그대로
     if (routeUrl(r) === routeUrl(currentRoute())) return;
     if (running || loading) {
       // 만드는 중엔 떠나지 않는다 — 주소를 지금 화면으로 되돌린다 (기록을 새로 쌓지 않고 바꿔서 「앞으로」가 끊기지 않게)
@@ -960,14 +965,15 @@ export default function App() {
     }
     routeBusy.current = true;
     try {
-      // 작업 주소(?job·?markup)는 작업 페이지에서 연다 — 예전에 공유한 주소(#job 없음)도 「변환 내역」 아래 작업 페이지로
+      // 작업 주소(?job·?markup)는 작업 페이지에서 연다 — 예전에 공유한 주소(/job/ 없음)도 「변환 내역」 아래 작업 페이지로
       if ((r.job || r.markup) && viewRef.current === 'work') {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search + '#job');
+        window.history.replaceState(null, '', pathOf('job') + window.location.search);
         setViewState('job');
       }
       if (!r.job && !r.markup) {
         if (loadedRef.current || viewJobRef.current) closeCurrent();
         if (r.trash) {
+          window.history.replaceState(null, '', pathOf('jobs') + window.location.search);
           setViewState('jobs'); // 휴지통은 변환 이력 화면에만 있다
           await openTrash();
         }
@@ -1022,7 +1028,7 @@ export default function App() {
   // 뒤로/앞으로 가기
   useEffect(() => {
     const onPop = () => {
-      setViewState(viewOfHash());
+      setViewState(viewOfPath());
       if (routeReady.current) applyRouteRef.current(readRoute());
     };
     window.addEventListener('popstate', onPop);
@@ -1914,7 +1920,7 @@ export default function App() {
   const [testerModal, setTesterModal] = useState<TesterSource | 'blank' | null>(null);
   const openTester = (src: TesterSource) => setTesterModal(src);
 
-  // 변환 내역 — 머리말 메뉴 「변환 내역」(#jobs) 전용 화면 + 만들기 첫 화면의 「최근 작업」(최근 5건, 2026-11-24)
+  // 변환 내역 — 머리말 메뉴 「변환 내역」(jobs/) 전용 화면 + 만들기 첫 화면의 「최근 작업」(최근 5건, 2026-11-24)
   const jobsProps = { jobs, filter: jobFilter, onFilter: setJobFilter, currentId: jobId, busy: !!loading || running, account: savesToAccount(), more: moreJobs, loading: jobsLoading, onMore: showMoreJobs, page: jobPage, total: jobsTotal, pageSize: JOB_PAGE, onPage: goJobPage, onRefresh: () => refreshJobs(true), onRemove: removeJob, trash, trashN, trashSoon, trashLoading, onTrashOpen: openTrash, onTrashClose: () => setTrash(null), onRestore: restoreFromTrash, onPurge: purgeFromTrash, imageServer: !!health?.upload, onEditInfo: editJobNote };
   // 「⋯ → PSD 교체…」 — 작업 페이지(#job)에서 새 PSD 로 연다
   const replaceFromList = (j: Job, f: File) => {

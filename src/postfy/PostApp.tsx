@@ -10,6 +10,7 @@ import ProfileMenu from '../components/ProfileMenu';
 import ToolSidebar from '../components/ToolSidebar';
 import { AUTH, CLOUD } from '../lib/api';
 import { inApp } from '../lib/menu';
+import { pageNow, urlOf } from '../lib/tools';
 import { supabase } from '../lib/supabase';
 import { useAccess } from '../lib/useAccess';
 import logo from '../assets/pagefy.svg';
@@ -23,11 +24,13 @@ import PostPage from './components/PostPage';
 
 const INTRO = { name: 'Postfy', lead: '납품·설치 자료를 아이티켓·블로그·SNS 에 올릴 글로 바꿉니다.', point: '고객사 이름은 이 PC 브라우저 안에서 가림' };
 
-/** 주소: #new(기본) · #list · #help · #post=<id> */
+/** 주소: /postfy/(새 글) · list/ · help/ · post/?id=<글> (shared/pages.ts) */
 const route = () => {
-  const h = window.location.hash;
-  return h.startsWith('#post=') ? { view: 'post', id: h.slice(6) } : { view: h === '#list' ? 'list' : h === '#help' ? 'help' : 'new', id: '' };
+  const page = pageNow('postfy');
+  const id = new URLSearchParams(window.location.search).get('id') ?? '';
+  return page === 'post' ? (id ? { view: page, id } : { view: 'list', id: '' }) : { view: page || 'new', id: '' };
 };
+const postUrl = (id: string) => `${urlOf('postfy', 'post')}?id=${encodeURIComponent(id)}`;
 type Save = SaveState | { state: 'held' };
 const SAVE_TEXT: Partial<Record<Save['state'], string>> = { saved: '저장됨', waiting: '저장 대기 중', saving: '저장하는 중' };
 
@@ -50,8 +53,9 @@ export default function PostApp() {
   const fresh = useRef('');
   const held = useRef(false);
 
-  const go = useCallback((hash: string) => {
-    window.location.hash = hash;
+  const go = useCallback((url: string) => {
+    window.history.pushState(null, '', url);
+    setAt(route());
   }, []);
   const flush = useCallback(async () => {
     await saver.current?.flush();
@@ -73,8 +77,8 @@ export default function PostApp() {
 
   useEffect(() => {
     const on = () => setAt(route());
-    window.addEventListener('hashchange', on);
-    return () => window.removeEventListener('hashchange', on);
+    window.addEventListener('popstate', on);
+    return () => window.removeEventListener('popstate', on);
   }, []);
   useEffect(() => {
     if (!allowed) return;
@@ -123,7 +127,7 @@ export default function PostApp() {
     fresh.current = made.id;
     setNames((m) => ({ ...m, [made.id]: n }));
     show(made);
-    go(`#post=${made.id}`);
+    go(postUrl(made.id));
   };
   const approve = async (p: Post) => {
     const s = saver.current!;
@@ -150,9 +154,9 @@ export default function PostApp() {
 
   const locked = (f: () => void) => () => !busy && f();
   const menu = [
-    { key: 'new', label: '새 글', href: '#new', onClick: inApp(locked(() => go('#new'))) },
-    { key: 'list', label: '글 목록', href: '#list', onClick: inApp(locked(() => go('#list'))) },
-    { key: 'help', label: '도움말', href: '#help', onClick: inApp(locked(() => go('#help'))) },
+    { key: 'new', label: '새 글', href: urlOf('postfy'), onClick: inApp(locked(() => go(urlOf('postfy')))) },
+    { key: 'list', label: '글 목록', href: urlOf('postfy', 'list'), onClick: inApp(locked(() => go(urlOf('postfy', 'list')))) },
+    { key: 'help', label: '도움말', href: urlOf('postfy', 'help'), onClick: inApp(locked(() => go(urlOf('postfy', 'help')))) },
   ];
   const b = health?.budget;
   const off = !health ? '생성 서버를 확인하는 중입니다.' : health.mock ? '' : !health.hasKey ? '서버에 API 키가 없습니다. 관리자에게 등록을 요청하세요.' : b?.blocked ? '이번 달 사용 한도에 닿아 새로 만들 수 없습니다. 관리자에게 해제를 요청하세요.' : '';
@@ -160,12 +164,12 @@ export default function PostApp() {
   return (
     <AppShell
       className="app"
-      sidebar={allowed ? <ToolSidebar current="postfy" menu={menu} view={at.view} onHome={locked(() => go('#new'))} homeBusy={busy} /> : undefined}
+      sidebar={allowed ? <ToolSidebar current="postfy" menu={menu} view={at.view} onHome={locked(() => go(urlOf('postfy')))} homeBusy={busy} /> : undefined}
       header={
         <AppHeader
           className="header" navCentered={false}
           title={allowed ? 'Postfy' : undefined}
-          brand={allowed ? undefined : <AppBrand icon={<img src={logo} alt="" />} name={<span role="heading" aria-level={1}>Postfy</span>} href={window.location.pathname} />}
+          brand={allowed ? undefined : <AppBrand icon={<img src={logo} alt="" />} name={<span role="heading" aria-level={1}>Postfy</span>} href={urlOf('postfy')} />}
           nav={allowed && <HeaderNav aria-label="메뉴" active={at.view} items={menu} />}
           actions={
             <>
@@ -200,7 +204,7 @@ export default function PostApp() {
             )}
             {at.view === 'new' && <SourceForm disabled={off} onStart={start} />}
             {at.view === 'help' && <PostHelp />}
-            {at.view === 'list' && <PostList before={flush} onOpen={(id) => go(`#post=${id}`)} onNew={() => go('#new')} onGone={(id) => { if (saver.current?.id === id) { saver.current = null; setPost(null); } }} />}
+            {at.view === 'list' && <PostList before={flush} href={postUrl} onOpen={(id) => go(postUrl(id))} onNew={() => go(urlOf('postfy'))} onGone={(id) => { if (saver.current?.id === id) { saver.current = null; setPost(null); } }} />}
             {at.view === 'post' && !post && !error && <p className="pf-why" role="status"><Spinner /> 글을 읽는 중</p>}
             {at.view === 'post' && post?.id === at.id && (
               <>

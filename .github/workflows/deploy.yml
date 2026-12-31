@@ -1,4 +1,4 @@
-name: Deploy Pagefy to GitHub Pages (its.itket.com/pagefy/)
+name: Deploy itsfy to GitHub Pages (its.itket.com/<저장소 이름>/)
 
 on:
   push:
@@ -27,8 +27,11 @@ jobs:
         run: yarn install --frozen-lockfile
       - name: Unit tests (vitest)
         run: yarn test
-      - name: Build (vite base /pagefy/)
+      # Pages 주소의 앞 경로는 저장소 이름이다 → 이름을 바꿔도 화면 파일 주소가 함께 맞는다
+      - name: Build
         run: yarn build
+        env:
+          PAGES_BASE: /${{ github.event.repository.name }}/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
