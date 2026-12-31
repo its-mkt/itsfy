@@ -10,6 +10,8 @@ supabase/functions/pagefy/shared/
 supabase/functions/postfy/core/
 supabase/functions/postfy/shared/
 supabase/functions/postfy/rules.ts
+supabase/functions/notefy/core/
+supabase/functions/notefy/shared/
 
 # Playwright MCP 작업 기록
 .playwright-mcp/

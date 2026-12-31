@@ -15,7 +15,7 @@ export interface BudgetInfo {
 export const BUDGET_WARN_RATIO = 0.8;
 
 /** 사용 기록의 종류 이름 (관리 화면·실패 알림) */
-export const ACTION_NAME: Record<string, string> = { plan: '구조 계획', section: '섹션 생성', review: '마크업 재검증', 'post-facts': 'Postfy 사실 추출', 'post-main': 'Postfy 본문', 'post-social': 'Postfy SNS·카드', 'post-revise': 'Postfy 섹션 수정' };
+export const ACTION_NAME: Record<string, string> = { plan: '구조 계획', section: '섹션 생성', review: '마크업 재검증', 'post-facts': 'Postfy 사실 추출', 'post-main': 'Postfy 본문', 'post-social': 'Postfy SNS·카드', 'post-revise': 'Postfy 섹션 수정', 'note-doc': 'Notefy 문서 정리', 'note-review': 'Notefy 보고서 검토' };
 
 export type FeedbackVerdict = 'asis' | 'edited';
 

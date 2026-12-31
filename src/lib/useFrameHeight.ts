@@ -4,6 +4,7 @@ import { useEffect, useState, type DependencyList, type RefObject } from 'react'
 /**
  * srcdoc 은 load 가 effect 보다 먼저 끝날 수 있고, 이미지가 늦게 뜨면 높이가 바뀐다 → 잠시(약 9초) 주기적으로 잰다.
  * documentElement.scrollHeight 는 iframe 높이보다 작아지지 않아 내용 높이인 body 로 잰다.
+ * 다른 도구를 보느라 숨어 있는 동안은 크기가 0 이라 재지도, 횟수를 세지도 않는다 (2026-12-31).
  * deps 가 바뀌면(내용·폭·보이기) 다시 잰다
  */
 export function useFrameHeight(frame: RefObject<HTMLIFrameElement | null>, initial: number, deps: DependencyList) {
@@ -18,6 +19,7 @@ export function useFrameHeight(frame: RefObject<HTMLIFrameElement | null>, initi
     };
     let n = 0;
     const timer = window.setInterval(() => {
+      if (!f.getClientRects().length) return;
       measure();
       if (++n > 30) window.clearInterval(timer);
     }, 300);

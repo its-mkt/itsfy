@@ -3,6 +3,7 @@ import { normMarket } from '../../shared/markets';
 import { boardYear, pickBoard } from '../../shared/types';
 import type { Channel, GodoGoods, HealthInfo, PlanRequest, ReviewRequest, SectionRequest, StreamEvent } from '../../shared/types';
 import type { FactsRequest, ReviseRequest, WriteRequest } from '../../shared/post';
+import type { NoteHealth, NoteRequest, ReviewRequest as NoteReviewRequest } from '../../shared/note';
 import type { AdminSettingsRequest, AdminStats, BudgetInfo } from '../../shared/ops';
 import type { UploadTarget } from '../../core/upload';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, currentToken } from './supabase';
@@ -18,8 +19,11 @@ export const CLOUD = import.meta.env.PROD || import.meta.env.VITE_PAGEFY_CLOUD =
 export const AUTH = CLOUD || import.meta.env.VITE_PAGEFY_LOGIN === '1';
 const BASE = CLOUD ? `${SUPABASE_URL}/functions/v1/pagefy` : `${import.meta.env.BASE_URL}api`;
 
-/** Postfy(post/…)는 배포에서 다른 함수(postfy)를 쓴다 */
-const urlOf = (path: string) => (CLOUD && path.startsWith('post/') ? `${SUPABASE_URL}/functions/v1/postfy/${path.slice(5)}` : `${BASE}/${path}`);
+/** Postfy(post/…)·Notefy(note/…)는 배포에서 다른 함수를 쓴다 */
+const urlOf = (path: string) => {
+  const own = CLOUD && /^(post|note)\/(.*)$/s.exec(path);
+  return own ? `${SUPABASE_URL}/functions/v1/${own[1]}fy/${own[2]}` : `${BASE}/${path}`;
+};
 
 async function headers(json = false): Promise<Record<string, string>> {
   const h: Record<string, string> = json ? { 'Content-Type': 'application/json' } : {};
@@ -52,8 +56,8 @@ const noResponse = () => Object.assign(new Error(NO_RESPONSE_MSG), { noResponse:
 export const isNoResponse = (e: unknown) => !!(e && typeof e === 'object' && (e as { noResponse?: boolean }).noResponse);
 
 /** Postfy 도 같은 방식으로 부른다 (post/… , src/postfy/lib/postApi.ts) */
-type StreamPath = 'plan' | 'section' | 'review' | `post/${'facts' | 'write' | 'revise'}`;
-type StreamBody = PlanRequest | SectionRequest | ReviewRequest | FactsRequest | WriteRequest | ReviseRequest;
+type StreamPath = 'plan' | 'section' | 'review' | `post/${'facts' | 'write' | 'revise'}` | 'note/doc' | 'note/review';
+type StreamBody = PlanRequest | SectionRequest | ReviewRequest | FactsRequest | WriteRequest | ReviseRequest | NoteRequest | NoteReviewRequest;
 
 async function stream(path: StreamPath, body: StreamBody, onEvent: (e: StreamEvent) => void, signal: AbortSignal) {
   let r: Response;
@@ -163,6 +167,8 @@ export interface UploadedItem {
 const postJson = <T>(path: string, body: unknown, signal?: AbortSignal) => sendJson<T>('POST', path, body, signal);
 /** Postfy 글 저장·목록 (src/postfy/lib/postApi.ts) */
 export const callPost = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal) => sendJson<T>(method, `post/${path}`, body, signal);
+
+export const fetchNoteHealth = () => sendJson<NoteHealth>('GET', 'note/health');
 
 async function sendJson<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let r: Response;

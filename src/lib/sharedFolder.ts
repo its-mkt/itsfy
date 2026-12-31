@@ -50,8 +50,22 @@ async function idb<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBR
     d.close();
   }
 }
-const loadRoot = () => idb<DirHandle | undefined>('readonly', (s) => s.get(KEY)).catch(() => undefined);
-const saveRoot = (h: FileSystemDirectoryHandle) => idb<unknown>('readwrite', (s) => s.put(h, KEY)).catch(() => undefined);
+/** 고른 폴더 읽기·기억 (key = 쓰임새마다 하나 — Notefy 팀 폴더도 쓴다) */
+export const loadDir = (key: string) => idb<DirHandle | undefined>('readonly', (s) => s.get(key)).catch(() => undefined);
+export const saveDir = (key: string, h: FileSystemDirectoryHandle) => idb<unknown>('readwrite', (s) => s.put(h, key)).catch(() => undefined);
+const loadRoot = () => loadDir(KEY);
+const saveRoot = (h: FileSystemDirectoryHandle) => saveDir(KEY, h);
+
+/** 기억한 폴더에 쓸 수 있게 허락받는다. 버튼을 누른 직후에만 된다 */
+export async function allowDir(h: DirHandle, denied: string) {
+  const p = (await h.queryPermission({ mode: 'readwrite' })) === 'granted' ? 'granted' : await h.requestPermission({ mode: 'readwrite' });
+  if (p !== 'granted') throw new Error(denied);
+}
+/** 폴더 고르기 창. id = 브라우저가 마지막 위치를 기억하는 이름 */
+export async function pickDir(id: string): Promise<DirHandle> {
+  if (!window.showDirectoryPicker) throw new Error('이 브라우저는 폴더에 바로 저장할 수 없습니다. 크롬이나 엣지를 쓰세요.');
+  return (await window.showDirectoryPicker({ id, mode: 'readwrite' })) as unknown as DirHandle;
+}
 
 /** 기억해 둔 폴더 이름 (없으면 null) — 화면 안내용 */
 export async function rememberedRootName(): Promise<string | null> {
@@ -74,11 +88,9 @@ async function hasDir(root: FileSystemDirectoryHandle, name: string) {
 export async function getSharedRoot(repick = false): Promise<FileSystemDirectoryHandle> {
   let h = repick ? undefined : await loadRoot();
   if (h) {
-    const p = (await h.queryPermission({ mode: 'readwrite' })) === 'granted' ? 'granted' : await h.requestPermission({ mode: 'readwrite' });
-    if (p !== 'granted') throw new Error('공유 폴더 수정을 허용하지 않아 저장하지 않았습니다. 다시 누르고 「허용」을 고르세요.');
+    await allowDir(h, '공유 폴더 수정을 허용하지 않아 저장하지 않았습니다. 다시 누르고 「허용」을 고르세요.');
   } else {
-    if (!window.showDirectoryPicker) throw new Error('이 브라우저는 폴더에 바로 저장할 수 없습니다. 크롬이나 엣지를 쓰세요.');
-    h = (await window.showDirectoryPicker({ id: "pagefy-shared", mode: "readwrite" })) as unknown as DirHandle;
+    h = await pickDir('pagefy-shared');
   }
   const ok = (await Promise.all(Object.values(CHANNEL_DIR).map((n) => hasDir(h!, n)))).some(Boolean);
   if (!ok) throw new Error(`고른 폴더(${h.name}) 안에 아이티켓·온코어·오픈마켓 폴더가 없습니다. ${SHARED_ROOT} 폴더를 고르세요.`);

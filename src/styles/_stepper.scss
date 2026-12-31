@@ -5,7 +5,8 @@
   padding: 1rem 0.5rem 0.875rem;
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column; // 단계 수만큼 고르게 (Pagefy 4 · Postfy 3)
+  grid-auto-columns: minmax(0, 1fr);
   background: var(--card);
 
   &__item {

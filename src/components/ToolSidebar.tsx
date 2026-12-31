@@ -1,7 +1,9 @@
-import { Fragment, type MouseEvent } from 'react';
+import { Fragment, type MouseEvent, useEffect } from 'react';
 import { AppBrand, AppSidebar, NavItem, NavSection, useAppShell } from '@its-mkt/its-ui';
 import { TOOLS, type ToolId } from '../lib/tools';
 import { inApp } from '../lib/menu';
+import { useShell } from '../lib/toolShell';
+import type { PageTool } from '../../shared/pages';
 import logo from '../assets/pagefy.svg';
 
 /**
@@ -20,6 +22,11 @@ interface Props {
 
 export default function ToolSidebar({ current, menu, onHome, homeBusy, view }: Props) {
   const { closeDrawer } = useAppShell();
+  const { at, open, kept } = useShell();
+  // 휴대폰에서 서랍을 연 채 뒤로 가면 — 숨은 서랍이 다음 도구의 스크롤을 막지 않게
+  useEffect(() => {
+    if (at !== current) closeDrawer();
+  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   /** 로고·지금 도구 — 첫 화면으로 (만드는 중이면 onHome 이 그대로 둔다) */
   const goHome = inApp(() => (closeDrawer(), onHome()));
   return (
@@ -42,10 +49,10 @@ export default function ToolSidebar({ current, menu, onHome, homeBusy, view }: P
             <Fragment key={t.id}>
               <NavItem
                 icon={t.icon}
-                label={t.name}
+                label={t.id in kept ? <span className="tools__off">{t.name} <small>{kept[t.id as PageTool]}</small></span> : t.name}
                 active={t.id === current}
                 href={t.href}
-                onClick={t.id === current ? goHome : undefined}
+                onClick={t.id === current ? goHome : inApp(() => (closeDrawer(), open(t.id as PageTool)))}
               />
               {/* 휴대폰 서랍에서만 */}
               {t.id === current && menu.map(({ key, onClick, ...m }) => <NavItem key={key} className="tools__sub" active={key === view} {...m} onClick={(e: MouseEvent) => (closeDrawer(), onClick(e))} />)}
