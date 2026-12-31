@@ -1,0 +1,24 @@
+import { FileText, Images, Mail, PanelsTopLeft, PenLine, type LucideIcon } from 'lucide-react';
+
+export type ToolId = 'pagefy' | 'postfy' | 'docfy' | 'mailfy' | 'bannerfy';
+
+/** itsfy 안의 변환 도구 — 왼쪽 사이드바 목록. 도구를 열 때 ready 를 true 로 바꾸고 주소(href)를 넣는다 */
+export interface Tool {
+  id: ToolId;
+  name: string;
+  icon: LucideIcon;
+  /** false = 준비 중 (누를 수 없게 흐리게) */
+  ready: boolean;
+  /** 도구 주소 (다른 도구에서 넘어올 때) */
+  href?: string;
+}
+
+const BASE = import.meta.env.BASE_URL;
+
+export const TOOLS: Tool[] = [
+  { id: 'pagefy', name: 'Pagefy', icon: PanelsTopLeft, ready: true, href: BASE },
+  { id: 'postfy', name: 'Postfy', icon: PenLine, ready: true, href: `${BASE}postfy/` },
+  { id: 'docfy', name: 'Docfy', icon: FileText, ready: false },
+  { id: 'mailfy', name: 'Mailfy', icon: Mail, ready: false },
+  { id: 'bannerfy', name: 'Bannerfy', icon: Images, ready: false },
+];

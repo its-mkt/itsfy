@@ -8,13 +8,13 @@ const STEPS = ['PSD 올리기', '확인·설정', '마크업 만들기', '복사
  * 완료한 ②·③ 과 지금 단계는 눌러서 그 단계 화면으로 갈 수 있다 (2026-11-25 — 화면은 단계마다 그 단계 칸만 보이므로 설정을 다시 보려면 ② 로).
  * ① 은 누르지 않는다 — 다른 PSD 는 머리의 「새 PSD」로 (지금 작업이 닫히므로)
  */
-export default function Stepper({ step, shown = step, onPick }: { step: number; shown?: number; onPick?: (n: number) => void }) {
+export default function Stepper({ step, shown = step, onPick, steps = STEPS, from = 2 }: { step: number; shown?: number; onPick?: (n: number) => void; /** 단계 이름 (Postfy 는 다르다) */ steps?: readonly string[]; /** 누를 수 있는 첫 단계 */ from?: number }) {
   return (
     <ol className="stepper" aria-label="진행 단계">
-      {STEPS.map((label, i) => {
+      {steps.map((label, i) => {
         const n = i + 1;
         const state = n < step ? 'done' : n === step ? 'cur' : 'todo';
-        const canPick = !!onPick && n >= 2 && n <= step && n !== shown;
+        const canPick = !!onPick && n >= from && n <= step && n !== shown;
         const body = (
           <>
             <span className="stepper__num">{state === 'done' ? <Check className="stepper__ico" aria-hidden="true" /> : n}</span>

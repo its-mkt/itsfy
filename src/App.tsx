@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '@its-mkt/its-ui';
-import type { Session } from '@supabase/supabase-js';
+import { AppShell, Button } from '@its-mkt/its-ui';
 import { GODO_TARGET_LABEL, TEST_FOLDER, boardIdOk, boardLabel, pickBoard, type GenerateMeta, type HealthInfo, type PlanBundle, type PsdSummary, type RevisionImage, type SectionRequest, type UsageInfo, imageBaseUrl } from '../shared/types';
-import { AUTH, CLOUD, collect, fetchHealth, isNoResponse, uploadCheck, uploadFiles, uploadTargetFor, uploadRemove, uploadVerify, type UploadedItem, type UploadTarget } from './lib/api';
-import { canUse, fetchRole, supabase, type Role } from './lib/supabase';
+import { AUTH, CLOUD, DEFAULT_PUBLIC_ROOT, collect, fetchHealth, isNoResponse, uploadCheck, uploadFiles, uploadTargetFor, uploadRemove, uploadVerify, type UploadedItem, type UploadTarget } from './lib/api';
+import { supabase } from './lib/supabase';
+import { useAccess } from './lib/useAccess';
 import { bitmapToUrl, cutImages, localizeHtml, type CutImage } from './lib/images';
 import { checkOutput, copySection, parsePlanOutput, parseSectionOutput, type Check, type ParsedOutput } from './lib/output';
 import { fixRequest, fixScore, fmtScore, improved, notWorse, planShape } from './lib/autofix';
@@ -18,6 +18,8 @@ import type { ErrorHelp } from './lib/errorHelp';
 import { SLUG_BLOCK, fmtBytes, kstDate, productNameFromFile, readLocal, todayRev, toSlug, writeLocal } from './lib/util';
 import { busyJobIds, deleteJob, editBase, filterOn, fileKeyOf, findJobsWithHtml, savedEditFor, fullJob, jobById, jobBySlug, listInfo, listTrash, markInterruptedLocal, trashCount, trashSoonCount, trashJob, untrashJob, getFile, listJobsPage, markInterrupted, prune, putJob, requestPersist, forkJob, jobsForProduct, replacePsdJob, sameFile, sameGroup, sameMeta, samePlatform, saveFile, saveJobNote, sameNote, setUploaded, settingsToSave, platformMoved, platformLabel, savesToAccount, touchRunning, type Job, type JobFilter, type JobNote, type Platform, type PrevPlan } from './lib/jobs';
 import { purgeExpired } from './lib/trash';
+import ToolSidebar from './components/ToolSidebar';
+import { menuItems } from './lib/menu';
 import Header, { type View } from './components/Header';
 import HelpPanel from './components/HelpPanel';
 import { TesterDialog, type TesterSource } from './components/TesterPanel';
@@ -168,8 +170,6 @@ const routeIs = (r: Route, j: Job | null | undefined) =>
       (!r.ch || r.ch === j.settings.channel) &&
       (r.ch !== 'openmarket' || !r.pf || r.pf === j.settings.market));
 
-/** 마지막으로 확인한 권한 (계정 id 와 함께) — 다음 접속 때 화면을 바로 열기 위함 */
-const ROLE_KEY = 'pagefy.role';
 /** 마지막 생성 서버 확인 결과 — 다음에 열 때 먼저 보여 준다 */
 const HEALTH_KEY = CLOUD ? 'pagefy.health' : 'pagefy.health.local';
 /** 계획 요청에 보낼 타일 이미지 합계 상한 (base64 글자 수) — core/validate.ts 의 MAX_TILE_B64 와 같게 (Claude API 요청 한도 32MB) */
@@ -180,7 +180,6 @@ function checkTileSize(tiles: { data: string }[]) {
   if (total > MAX_TILE_B64)
     throw new Error(`PSD 가 너무 길거나 사진이 많아 한 번에 보낼 수 없습니다 (이미지 ${(total / 1048576).toFixed(0)}MB, 한도 ${MAX_TILE_B64 / 1048576}MB). PSD 를 두 개로 나눠서 만들어 주세요.`);
 }
-const DEFAULT_PUBLIC_ROOT = 'https://itketweb.hgodo.com/data/detail';
 /** 섹션을 동시에 몇 개씩 만들지 (API 요청 한도 고려) */
 const CONCURRENCY = 4;
 
@@ -261,11 +260,9 @@ const BUSY_MSG = '다른 탭(창)이나 다른 PC에서 이 작업을 만들고 
 
 export default function App() {
   // 로그인 (배포, 또는 개발 중 VITE_PAGEFY_LOGIN=1 — 광고 인사이트 계정)
-  const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(!AUTH);
+  const { session, role, allowed, gate } = useAccess(AUTH);
   /** 만든 사람 — 작업에 남기는 이름 (광고 인사이트 계정 이름, 없으면 이메일 앞부분). 로컬 개발은 확인용 이름 */
   const me = AUTH ? (session ? session.user.user_metadata?.name || session.user.email?.split('@')[0] : undefined) : LOCAL_USER.name;
-  const [role, setRole] = useState<Role | null>(AUTH ? null : 'admin');
 
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
@@ -561,41 +558,6 @@ export default function App() {
     putJob(next).then(() => refreshJobs(true), (e) => console.warn('[jobs] 저장 실패', e));
   }
 
-  useEffect(() => {
-    if (!AUTH) return;
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setAuthReady(true);
-    });
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
-  }, []);
-
-  useEffect(() => {
-    // 로그인 상태를 읽기 전(authReady 전)에는 판정하지 않는다 — 안 그러면 첫 화면에 몇 초간 "승인된 계정만" 안내가 잘못 뜬다
-    if (!AUTH || !authReady) return;
-    // 약 1시간마다 토큰이 갱신될 때 role 을 null 로 비우면 작업 화면이 로그인 화면으로 바뀌어 결과가 사라진다 → 확인이 끝날 때까지 이전 역할 유지
-    // 확인 요청이 잠깐 실패(null)하면, 이미 승인된 역할이 있었을 때는 그대로 둔다 (처음 확인일 때만 invalid)
-    // 권한 확인(구글 Apps Script)은 1~3초 걸린다 → 이 계정이 지난번에 승인돼 있었으면 그 역할로 먼저 화면을 열고, 확인 결과로 바로잡는다
-    // (화면만 먼저 여는 것 — 생성·저장 요청은 서버·DB 가 매번 권한을 다시 확인한다)
-    // 로컬 개발(VITE_PAGEFY_LOGIN=1)은 변환 내역을 계정에 저장하려고 로그인만 쓴다 — 로컬 서버는 권한을 보지 않으므로
-    // 권한 확인(Apps Script)을 건너뛰고 로그인돼 있으면 바로 연다 (2026-12-01 사용자). 계정 표는 RLS 가 본인 것만 허용
-    if (!CLOUD) return setRole(session ? 'admin' : 'guest');
-    if (session) {
-      const uid = session.user.id;
-      const cached = readLocal<{ uid: string; role: Role } | null>(ROLE_KEY, null);
-      const remembered = cached?.uid === uid && canUse(cached.role) ? cached.role : null;
-      // 로그인이 잠깐 비었다 돌아온 경우(prev = 'guest', 토큰 갱신·같은 주소의 광고 인사이트 탭)에는 비로그인 값을 버린다 —
-      // 기억한 권한이 있으면 그것으로 바로 다시 열고, 없으면 null 로 두어 확인 중 창을 띄운다 (메뉴·목록만 빠진 화면이 남던 문제, 2026-12-01)
-      setRole((prev) => (canUse(prev) ? prev : (remembered ?? (prev === 'guest' ? null : prev))));
-      fetchRole(session.access_token).then((r) => {
-        setRole((prev) => r ?? (canUse(prev) ? prev : 'invalid'));
-        if (r) writeLocal(ROLE_KEY, { uid, role: r });
-      });
-    } else setRole('guest');
-  }, [authReady, session?.access_token]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const allowed = canUse(role);
   useEffect(() => {
     if (!allowed) return;
     // 생성 서버 확인은 함수 시작·권한 확인 때문에 몇 초 걸린다 (2026-12-01 실측 5.6초) → 지난번 결과로 먼저 열고 확인 결과로 바로잡는다.
@@ -1922,10 +1884,6 @@ export default function App() {
     if (running) document.getElementById('result')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [running]);
 
-  // 토큰 갱신 중(role 확인 중)이라도 이미 로그인돼 있으면 작업 화면을 유지한다
-  // 접속 관문 하나로 — checking: 처음 접속(기억한 권한 없음)에 로그인 상태를 읽거나 권한(whoami)을 묻는 중 → 작업 화면 위에 확인 중 창 (광고 인사이트와 같게)
-  // login: 로그인·승인 안내 화면. 세션이 있는데 권한이 아직 비로그인('guest')이면 로그인이 돌아와 다시 확인하는 중 → 이때도 확인 중 창 (광고 인사이트와 같은 기준)
-  const gate = !AUTH || allowed ? null : !authReady || (session && (role === null || role === 'guest')) ? 'checking' : 'login';
   const showLogin = gate === 'login';
 
   // 에디터 미리보기의 「지금 결과 불러오기」 — 복사 구간 + 채널에 맞는 에디터, 업로드 전 이미지는 미리보기에서만 브라우저 안 그림으로
@@ -2029,7 +1987,11 @@ export default function App() {
   );
 
   return (
-    <div className="app">
+    <AppShell
+      className="app"
+      // 로그인·권한 확인 뒤에만 (머리 메뉴와 같은 때)
+      sidebar={allowed && !showLogin ? <ToolSidebar current="pagefy" menu={menuItems((v) => (v === 'jobs' ? goJobsMenu() : setView(v)), goHome)} onHome={goHome} view={view} homeBusy={(view === 'work' || view === 'job') && (running || !!loading)} /> : undefined}
+      header={
       <Header
         health={health}
         error={healthError}
@@ -2053,6 +2015,8 @@ export default function App() {
         showAdmin={role === 'admin'}
         budgetAlert={!!budget && budget.spentUsd >= budget.capUsd * BUDGET_WARN_RATIO}
       />
+      }
+    >
       {/* 파일은 놓는 칸에서만 받는다 — 그 밖에 떨어뜨리면 무시 (실수로 다른 PSD 가 열리지 않게). PSD 를 연 뒤 다른 PSD 는 머리의 「새 PSD」로 */}
       <DropGuard />
       {/* 새 PSD 를 올렸는데 같은 제품명 작업이 있을 때 — 기존 작업의 PSD 교체 · 같은 PSD 면 그 작업 열기 · 새 작업 */}
@@ -2100,7 +2064,7 @@ export default function App() {
       {/* 「에디터 미리보기」 — 결과 화면 위에 큰 모달로 */}
       <TesterDialog src={allowed ? testerModal : null} onClose={() => setTesterModal(null)} current={resultTester} findJobs={findJobsWithHtml} onPick={pickForTester} />
       {gate === 'checking' && <AccessChecking />}
-      <main className="app__main">
+      <div className="app__main">
         {showLogin ? (
           <LoginPanel session={session} role={role} />
         ) : (
@@ -2236,8 +2200,8 @@ export default function App() {
             </div>
           </>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }
 

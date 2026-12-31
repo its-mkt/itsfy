@@ -100,6 +100,7 @@ core/              생성 공용 코드 (로컬 서버·Supabase 함수가 같�
   validate.ts      요청 검사
 supabase/functions/pagefy/  배포 생성 서버 (index.ts·deno.json. core/·shared/ 는 build:function 이 복사)
 server/            로컬 API 서버 (/api/health·plan·section, MOCK=1 예시 결과, 규칙은 공유 폴더에서 바로 읽음)
+src/postfy/        Postfy 화면 (블로그·SNS 글, /postfy/) — 서버 처리 core/post/api.ts·저장 core/post/store.ts (배포 = Supabase 함수 postfy, 로컬 = server/post.ts + .tmp/postfy.json), 규칙 rules/postfy/
 src/lib/psd/       PSD 읽기 (ag-psd, 웹 워커): extract 값 추출 · composite/effects 글자 뺀 배경 합성 · worker 타일·자르기
 src/lib/api.ts     생성 요청 (배포 = Supabase 함수 + 로그인 토큰, 개발 = /api)
 src/lib/supabase.ts 광고 인사이트와 같은 Supabase·권한 확인

@@ -23,6 +23,28 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** 서식 있는 복사 — 표·굵게·링크가 남게 text/html 과 text/plain 을 함께 넣는다 (Postfy 네이버 블로그). 막히면 copy 이벤트로 한 번 더 */
+export async function copyRich(html: string, text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+    return true;
+  } catch {
+    const onCopy = (e: ClipboardEvent) => {
+      e.preventDefault();
+      e.clipboardData?.setData('text/html', html);
+      e.clipboardData?.setData('text/plain', text);
+    };
+    document.addEventListener('copy', onCopy);
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      document.removeEventListener('copy', onCopy);
+    }
+  }
+}
+
 /**
  * 복사 버튼 상태 — 누르면 잠깐 「복사됨」(copied = 누른 버튼 key), 실패하면 'fail:key'
  * copyLater: 글이 나중에 준비될 때 (이미지 업로드 뒤 HTML 복사). 클릭 직후 ClipboardItem 에 약속(Promise)을 넘겨야

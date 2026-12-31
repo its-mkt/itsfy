@@ -15,6 +15,7 @@ import { type UploadFile, type UploadTarget, checkFolder, checkTarget, deleteFil
 import { localFtpConfig, nodeDial, readSecretsFile } from './ftpNode.ts';
 import { checkGoodsNo, fetchGoods, godoConfigFrom } from '../core/godo.ts';
 import { localBudget, opsRouter } from './opsLocal.ts';
+import { postRouter } from './post.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.API_PORT || 1101);
@@ -221,6 +222,8 @@ api.post('/godo/goods', express.json(), async (req, res) => {
 
 // 결과 평가·관리 화면 (로컬은 이 PC 메모리 · MOCK 예시 숫자 — server/opsLocal.ts)
 api.use(opsRouter);
+// Postfy — 블로그·SNS 글 (server/post.ts)
+api.use('/post', postRouter(hasKey));
 
 app.use('/api', api);
 app.use(`${BASE_PATH}/api`, api);

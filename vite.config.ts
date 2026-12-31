@@ -22,6 +22,8 @@ export default defineConfig(({ command }) => ({
   test: { server: { deps: { inline: ['@its-mkt/its-ui'] } } },
   build: {
     rolldownOptions: {
+      // Pagefy(/) 와 Postfy(/postfy/) — 화면이 둘이다
+      input: ['index.html', 'postfy/index.html'],
       output: {
         // 라이브러리는 화면 코드와 따로 묶는다 — 화면만 고쳐 배포해도 라이브러리 파일은 브라우저 캐시를 그대로 쓴다 (2026-12-01 속도 개선)
         codeSplitting: {

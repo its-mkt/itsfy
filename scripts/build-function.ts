@@ -1,18 +1,26 @@
-// Supabase 함수 배포 준비: core/ 와 shared/(types·width) 를 함수 폴더 안으로 복사한다 (함수는 자기 폴더 밖 파일을 못 읽음)
-// usage: yarn sync:rules && yarn build:function  → supabase/functions/pagefy 를 배포
+// Supabase 함수 배포 준비: core/ 와 shared/ 를 함수 폴더 안으로 복사한다 (함수는 자기 폴더 밖 파일을 못 읽음)
+// usage: yarn sync:rules && yarn build:function  → supabase/functions/pagefy · supabase/functions/postfy 를 배포
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FN = path.join(ROOT, 'supabase', 'functions', 'pagefy');
+const fnDir = (name: string) => path.join(ROOT, 'supabase', 'functions', name);
+const tsIn = (dir: string) => fs.readdirSync(path.join(ROOT, dir)).filter((n) => n.endsWith('.ts')).map((n) => `${dir}/${n}`);
 
-const copy = (from: string, to: string) => {
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.copyFileSync(from, to);
-  console.log(`  ${path.relative(ROOT, from)} → ${path.relative(ROOT, to)}`);
-};
+function build(name: string, files: string[]) {
+  for (const f of files) {
+    const to = path.join(fnDir(name), f);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, f), to);
+    console.log(`  ${f} → supabase/functions/${name}/${f}`);
+  }
+}
 
-for (const f of fs.readdirSync(path.join(ROOT, 'core')).filter((n) => n.endsWith('.ts'))) copy(path.join(ROOT, 'core', f), path.join(FN, 'core', f));
-for (const f of ['types.ts', 'width.ts', 'markets.ts', 'ops.ts']) copy(path.join(ROOT, 'shared', f), path.join(FN, 'shared', f));
-console.log('완료 — supabase/functions/pagefy 를 배포하세요 (index.ts, deno.json, core/*, shared/types.ts·width.ts·markets.ts·ops.ts)');
+build('pagefy', [...tsIn('core'), 'shared/types.ts', 'shared/width.ts', 'shared/markets.ts', 'shared/ops.ts']);
+build('postfy', [...tsIn('core/post'), 'core/edge.ts', 'core/ops.ts', 'core/run.ts', 'shared/types.ts', 'shared/markets.ts', 'shared/ops.ts', 'shared/post.ts', 'shared/postCheck.ts', 'shared/josa.ts']);
+// 글쓰기 규칙 사본 — GitHub 를 못 읽을 때 쓴다
+const dir = path.join(ROOT, 'rules', 'postfy');
+const rules = Object.fromEntries(fs.readdirSync(dir).filter((n) => n.endsWith('.md')).map((n) => [n.slice(0, -3), fs.readFileSync(path.join(dir, n), 'utf8')]));
+fs.writeFileSync(path.join(fnDir('postfy'), 'rules.ts'), `// yarn build:function 이 rules/postfy/*.md 로 만든다\nexport const RULES: Record<string, string> = ${JSON.stringify(rules, null, 2)};\n`);
+console.log('완료 — supabase/functions/pagefy · postfy 를 배포하세요');
