@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Post, type PostFacts, type ReadyType, POST_TYPES, claudeSections, factsForWriting, hashOf, quoteFound, unsupported } from '../shared/post';
-import { checkPost, contentHash, factBlob, settle, unknownNumbers } from '../shared/postCheck';
+import { PREV, checkPost, contentHash, factBlob, nameIn, settle, unknownNumbers } from '../shared/postCheck';
 import { readFacts, readMain, readSocial, validateFactsRequest, validateWriteRequest } from '../core/post/validate';
 import { mockMain, mockSocial } from '../server/postMock';
 import { newPost, productLink, swapPrev, withFacts, withMain, withSocial } from '../src/postfy/lib/post';
@@ -176,6 +176,22 @@ describe('자동 점검', () => {
     expect(unknownNumbers('13대, 256GB, RTX 5090, Z8 G5', blob)).toEqual(['13대', '256GB', 'RTX 5090', 'Z8']);
     expect(unknownNumbers('4GB', blob)).toEqual(['4GB']); // 24GB 의 일부가 아니다
   });
+  it('C01 은 저장·전송되는 사실 칸·게시 주소·직전 글도 본다', () => {
+    const where = (p: Post) => checkPost(p, { names: NAMES }).filter((x) => x.code === 'C01').map((x) => x.where);
+    const p = make();
+    const facts = p.facts!;
+    expect(where(p)).toEqual([]);
+    expect(where({ ...p, facts: { ...facts, facts: facts.facts.map((x, i) => (i === 3 ? { ...x, value: '(주)가나다엠 설계' } : x)) } })).toEqual(['사실 「구축 목적」']);
+    expect(where({ ...p, facts: { ...facts, specs: [{ ...facts.specs[0], group: '가나다엠' }] } })).toHaveLength(1);
+    expect(where({ ...p, facts: { ...facts, steps: [{ ...facts.steps[0], detail: '가나 다엠 방문' }] } })).toHaveLength(1);
+    expect(where({ ...p, published: { blog: { url: `https://a.com/${encodeURIComponent('가나다엠')}`, at: '' } } })).toEqual(['게시한 주소']);
+    expect(where({ ...p, prevContent: { main: withText(p, '가나다엠').main!, social: null, factsHash: null, mainHash: null } })).toEqual([PREV]);
+  });
+  it('요청 글에 실명이 있는지', () => {
+    expect(nameIn('㈜가나 다엠 강조', ['주식회사 가나다엠'])).toBe('주식회사 가나다엠');
+    expect(nameIn('더 짧게', NAMES)).toBeNull();
+    expect(nameIn('가', ['가'])).toBeNull(); // 한 글자는 아무 데나 걸린다
+  });
   it('C03 은 「확인함」으로 넘기고 C01 은 넘기지 못한다', () => {
     const p = withText(make(), '256GB');
     expect(errors(p)).toHaveLength(1);
@@ -212,6 +228,17 @@ describe('글 상태', () => {
     const p: Post = { ...make(), status: 'approved', approvedAt: 'x' };
     expect(settle(p, withText(p, '바뀜')).status).toBe('generated');
     expect(settle(p, { ...p, costUsd: 1 }).status).toBe('approved');
+    // 게시 완료 = 승인한 글 + 모든 채널 주소
+    const u = { url: 'https://a.com/1', at: '' };
+    const all = { itket: u, blog: u, instagram: u, facebook: u };
+    expect(settle(p, { ...p, published: { itket: u } }).status).toBe('approved');
+    const done = settle(p, { ...p, published: all });
+    expect(done.status).toBe('published');
+    expect(settle(done, { ...done, published: { itket: u } }).status).toBe('approved');
+    expect(settle(done, withText(done, '바뀜'))).toMatchObject({ status: 'generated', approvedAt: null, published: all });
+    const no: Post = { ...make(), status: 'generated' };
+    expect(settle(no, { ...no, published: all }).status).toBe('generated');
+    expect(settle(no, { ...no, status: 'published' }).status).toBe('generated');
   });
   it('직전 글과 두 번 바꾸면 제자리', () => {
     const a = make();

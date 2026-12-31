@@ -55,19 +55,24 @@ export default function SourceForm({ disabled, onStart }: { disabled?: string; o
   const marked = useMemo(() => {
     const out: React.ReactNode[] = [];
     let at = 0;
-    for (const h of r.hits) {
+    const gone = new Set(r.contacts);
+    for (const h of [...r.hits, ...r.contacts].sort((a, b) => a.start - b.start)) {
       const off = keep.has(h.start);
       out.push(raw.slice(at, h.start));
+      at = h.end;
+      if (gone.has(h)) {
+        out.push(<span key={h.start} className="pf-gone">[삭제됨]</span>);
+        continue;
+      }
       out.push(
         <button key={h.start} type="button" className={`pf-hit${off ? ' is-off' : ''}`} aria-pressed={!off} title={off ? '누르면 다시 가립니다' : '고객사 이름이 아니면 눌러서 되돌리세요'} onClick={() => setKeep((k) => { const n = new Set(k); if (!n.delete(h.start)) n.add(h.start); return n; })}>
           {h.text}
         </button>,
       );
-      at = h.end;
     }
     out.push(raw.slice(at));
     return out;
-  }, [raw, r.hits, keep]);
+  }, [raw, r, keep]);
 
   return (
     <section className="panel pf-form">
@@ -90,9 +95,9 @@ export default function SourceForm({ disabled, onStart }: { disabled?: string; o
         <Textarea rows={12} value={raw} onChange={(e) => reset(setRaw)(e.target.value)} placeholder={'설치일, 장비 이름과 수량, 사양, 한 작업, 구축 목적 등을 붙여넣으세요.'} />
       </Field>
       {fileError && <p className="msg msg--error" role="alert">{fileError}</p>}
-      {raw.trim() && (names.length > 0 || r.contacts > 0) && (
+      {raw.trim() && (names.length > 0 || r.contacts.length > 0) && (
         <div className="pf-redact">
-          <Notice tone={noCustomer || r.hits.length ? 'info' : 'warn'} role="note" title={`이름 ${r.hits.length - keep.size}곳을 가리고 연락처 ${r.contacts}건을 지웁니다`}>
+          <Notice tone={noCustomer || r.hits.length ? 'info' : 'warn'} role="note" title={`이름 ${r.hits.length - keep.size}곳을 가리고 연락처 ${r.contacts.length}건을 지웁니다`}>
             {r.hits.length ? '잘못 가린 곳은 눌러서 되돌리세요. ' : names.length ? '원자료에서 이름을 찾지 못했습니다. 다르게 적힌 이름이 있으면 「함께 가릴 이름」에 넣으세요. ' : ''}
             사람 이름은 자동으로 다 찾지 못합니다. 남은 이름이 없는지 한 번 읽어 보세요.
           </Notice>

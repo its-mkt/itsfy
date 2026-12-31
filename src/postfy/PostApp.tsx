@@ -31,7 +31,7 @@ const route = () => {
   return page === 'post' ? (id ? { view: page, id } : { view: 'list', id: '' }) : { view: page || 'new', id: '' };
 };
 const postUrl = (id: string) => `${urlOf('postfy', 'post')}?id=${encodeURIComponent(id)}`;
-type Save = SaveState | { state: 'held' };
+type Save = SaveState | { state: 'held'; where: string };
 const SAVE_TEXT: Partial<Record<Save['state'], string>> = { saved: '저장됨', waiting: '저장 대기 중', saving: '저장하는 중' };
 
 export default function PostApp() {
@@ -114,8 +114,9 @@ export default function PostApp() {
   const mine = post ? names[post.id] : undefined;
   useEffect(() => {
     if (!post || clean.current === post || saver.current?.id !== post.id) return;
-    held.current = !!mine?.length && checkPost(post, { names: mine }).some((f) => f.code === 'C01');
-    if (held.current) return setSave({ state: 'held' });
+    const real = mine?.length ? checkPost(post, { names: mine }).filter((f) => f.code === 'C01') : [];
+    held.current = real.length > 0;
+    if (held.current) return setSave({ state: 'held', where: [...new Set(real.map((f) => f.where))].join(', ') });
     clean.current = post;
     saver.current.change(post);
   }, [post, mine]);
@@ -213,7 +214,7 @@ export default function PostApp() {
                     먼저 고친 글을 덮어쓰지 않으려고 저장을 멈췄습니다. 새로 불러오면 이 화면에서 고친 내용은 사라지니, 필요한 문장은 먼저 복사해 두세요.
                   </Notice>
                 )}
-                {save.state === 'held' && <Notice tone="error" title="저장을 멈췄습니다">글에 고객사 실명이 들어 있습니다. 가린 이름으로 바꾸면 저절로 저장됩니다.</Notice>}
+                {save.state === 'held' && <Notice tone="error" title="저장을 멈췄습니다">고객사 실명이 들어 있습니다: {save.where}. 가린 이름으로 바꾸면 저절로 저장됩니다.</Notice>}
                 {save.state === 'error' && 'message' in save && <ErrorHelpBox title="글을 저장하지 못했습니다" error={save.message}><Button size="sm" icon={RotateCcw} onClick={() => void flush()}>다시 저장</Button></ErrorHelpBox>}
                 <PostPage
                   key={post.id} post={post} names={mine ?? []} fresh={fresh} saved={SAVE_TEXT[save.state] ?? '저장 안 됨'} blocked={off}

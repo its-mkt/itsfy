@@ -53,7 +53,7 @@ function contactSpans(text: string): NameHit[] {
 }
 
 /** keep = 가리지 않기로 되돌린 자리(NameHit.start) */
-export function redact(text: string, names: string[], keep: ReadonlySet<number> = new Set()): { text: string; hits: NameHit[]; contacts: number } {
+export function redact(text: string, names: string[], keep: ReadonlySet<number> = new Set()): { text: string; hits: NameHit[]; contacts: NameHit[] } {
   const contacts = contactSpans(text);
   const hits = findNames(text, names).filter((h) => !contacts.some((c) => h.start < c.end && c.start < h.end));
   let out = '';
@@ -62,5 +62,5 @@ export function redact(text: string, names: string[], keep: ReadonlySet<number> 
     out += text.slice(at, h.start) + h.to;
     at = h.end;
   }
-  return { text: out + text.slice(at), hits, contacts: contacts.length };
+  return { text: out + text.slice(at), hits, contacts };
 }

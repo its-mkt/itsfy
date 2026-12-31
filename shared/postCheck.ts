@@ -48,12 +48,31 @@ export function pieces(p: Post): Piece[] {
 /** 승인할 때 확인한 글이 무엇인지 — 글·이미지·주소가 바뀌면 달라진다 */
 export const contentHash = (p: Post) => hashOf([p.main, p.social, p.images, p.links, p.maskedCustomer, p.label]);
 
-/** 검토·승인한 뒤 글이 바뀌면 다시 확인해야 한다 (화면·서버가 같이 쓴다) */
+export const isApproved = (s: Post['status']) => s === 'approved' || s === 'published';
+/** 올릴 채널의 게시 주소가 모두 들어왔는지 */
+export const allPosted = (p: Pick<Post, 'channels' | 'published'>) => p.channels.length > 0 && p.channels.every((c) => httpsOk(p.published[c]?.url ?? ''));
+/** 승인한 글의 상태 — 게시 주소가 모두 있으면 「게시 완료」 */
+export const approvedStatus = (p: Pick<Post, 'channels' | 'published'>) => (allPosted(p) ? ('published' as const) : ('approved' as const));
+
+/** 검토·승인·게시한 뒤 글이 바뀌면 다시 확인해야 한다. 승인하지 않은 글은 「게시 완료」가 될 수 없다 (화면·서버가 같이 쓴다) */
 export function settle(before: Post, after: Post): Post {
-  const moved = (after.status === 'review' || after.status === 'approved') && after.status === before.status && contentHash(before) !== contentHash(after);
-  const next = moved ? { ...after, status: 'generated' as const } : after;
-  return next.status === 'approved' || next.status === 'published' || !next.approvedAt ? next : { ...next, approvedAt: null, approvedBy: null };
+  const same = isApproved(after.status) ? isApproved(before.status) : after.status === 'review' && before.status === 'review';
+  const moved = same && contentHash(before) !== contentHash(after);
+  if (isApproved(after.status) && after.approvedAt && !moved) return { ...after, status: approvedStatus(after) };
+  const status = moved || isApproved(after.status) ? (after.main ? 'generated' : after.facts ? 'facts' : 'draft') : after.status;
+  return { ...after, status, approvedAt: null, approvedBy: null };
 }
+
+/** 이 글자에 고객사 이름이 있는지 — 있으면 그 이름 */
+export function nameIn(text: string, names: string[]): string | null {
+  const t = norm(text);
+  return names.find((n) => {
+    const c = norm(n.replace(/\(\s*주\s*\)|㈜|주식회사/g, ''));
+    return c.length >= 2 && t.includes(c);
+  }) ?? null;
+}
+/** 되돌리기용 글 — 서버에 저장은 되지만 Claude 에게는 보내지 않는다 */
+export const PREV = '직전 글 (되돌리기용)';
 
 const norm = (s: string) => s.toLowerCase().replace(/[®™]/g, '').replace(/(\d),(?=\d{3})/g, '$1').replace(/[\s\-_–]/g, '');
 const UNIT = 'GB|TB|MB|PB|GHz|MHz|TOPS|Gbps|Mbps|kVA|VA|kW|W|U|EA|K|RPM|인치|대|개|식|세트|명|층|호|만원|원|포트|채널|코어|스레드|년|월|일|시간|분|초|%|퍼센트|배|mm|cm|kg|m²|㎡|평';
@@ -130,11 +149,15 @@ export function checkPost(p: Post, { names }: CheckContext): Finding[] {
 
   // C01 실명 (「실명 공개」면 화면이 함께 가릴 이름만 넘긴다)
   {
-    const extra: Piece[] = [...p.images.flatMap((i) => [{ where: '이미지 설명', text: i.alt }, { where: '이미지 주소', text: safeDecode(i.url) }]), { where: '글 이름', text: p.label }, { where: '제품 링크', text: safeDecode(p.links.product) }];
+    const extra: Piece[] = [...p.images.flatMap((i) => [{ where: '이미지 설명', text: i.alt }, { where: '이미지 주소', text: safeDecode(i.url) }]), { where: '글 이름', text: p.label }, { where: '제품 링크', text: safeDecode(p.links.product) }, { where: '견적문의 링크', text: safeDecode(p.links.estimate) }];
+    // 저장·전송되는 것은 모두 본다 — 사실 확인 칸, 게시 주소, 되돌리기용 직전 글
+    for (const f of p.facts?.facts ?? []) extra.push({ where: `사실 「${f.label}」`, text: `${f.label} ${f.value ?? ''}` });
+    for (const s of p.facts?.specs ?? []) extra.push({ where: `사양 「${s.label || s.group}」`, text: `${s.group} ${s.label} ${s.value}` });
+    for (const s of p.facts?.steps ?? []) extra.push({ where: `작업 단계 「${s.title}」`, text: `${s.title} ${s.detail}` });
+    for (const x of Object.values(p.published)) extra.push({ where: '게시한 주소', text: safeDecode(x.url) });
     for (const n of names) {
-      const c = norm(n.replace(/\(\s*주\s*\)|㈜|주식회사/g, ''));
-      if (c.length < 2) continue;
-      for (const x of [...all, ...extra]) if (norm(x.text).includes(c)) add('C01', 'error', x.where, `고객사 이름이 그대로 있습니다. 가린 이름으로 바꾸세요.`, n, false);
+      for (const x of [...all, ...extra]) if (nameIn(x.text, [n])) add('C01', 'error', x.where, `고객사 이름이 그대로 있습니다. 가린 이름으로 바꾸세요.`, n, false);
+      if (p.prevContent && nameIn(JSON.stringify([p.prevContent.main, p.prevContent.social]), [n])) add('C01', 'error', PREV, `남겨 둔 직전 글에 고객사 이름이 있습니다. 「글 고치기」에서 「직전 글과 바꾸기」를 눌러 고치세요.`, n, false);
     }
   }
   const blob = factBlob(p);

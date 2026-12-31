@@ -101,7 +101,10 @@ describe('승인', () => {
   const okPost = (p: Post) => { const x = fix(p); return { ...x, nameCheck: { at: 'x', contentHash: contentHash(x) } }; };
   it('점검을 통과하면 승인자를 남기고, 저장으로는 승인할 수 없다', async () => {
     const p = await saved(okPost);
-    expect((await call('PUT', `posts/${p.id}`, { post: { ...p, status: 'approved' }, updatedAt: p.updatedAt })).json.status).toBe('generated');
+    for (const status of ['published', 'approved'] as const) {
+      const cur = (await call('GET', `posts/${p.id}`)).json;
+      expect((await call('PUT', `posts/${p.id}`, { post: { ...p, status }, updatedAt: cur.updatedAt })).json.status).toBe('generated');
+    }
     const now = (await call('GET', `posts/${p.id}`)).json;
     who.email = 'b@x.test';
     const r = await call('POST', `posts/${p.id}/approve`, { updatedAt: now.updatedAt });

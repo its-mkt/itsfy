@@ -1,7 +1,7 @@
 // Postfy 글 저장 — 규칙(누가 무엇을 바꿀 수 있는지)과 DB(postfy_posts) 읽고 쓰기. Node·Deno 공용
 // 표: supabase/migrations/20261231_postfy.sql (RLS 켬·정책 없음 → 함수가 service_role 로만)
 import { type Post, type PostStatus, type PostSummary, STATUS_NAME, SOURCE_MAX, isReadyType } from '../../shared/post.ts';
-import { checkPost, settle } from '../../shared/postCheck.ts';
+import { approvedStatus, checkPost, isApproved, settle } from '../../shared/postCheck.ts';
 
 export const PAGE_SIZE = 20;
 export const TRASH_DAYS = 30;
@@ -64,8 +64,8 @@ function accept(p: Post, before: Post | null, by: string, at: string): Post {
     approvedAt: before?.approvedAt ?? null, approvedBy: before?.approvedBy ?? null, costUsd: p.costUsd, links: p.links, published: p.published,
     createdAt: before?.createdAt ?? at, createdBy: before?.createdBy ?? by, updatedAt: at, updatedBy: by,
   };
-  // 승인은 /approve 로만 — 저장으로는 이미 승인된 글을 그대로 둘 수만 있다
-  if (next.status === 'approved' && before?.status !== 'approved') next.status = next.main ? 'generated' : 'draft';
+  // 승인은 /approve 로만 — 저장으로는 이미 승인된 글을 그대로 둘 수만 있다. 「게시 완료」도 승인한 글만 (settle)
+  if (isApproved(next.status) && !(before && isApproved(before.status) && before.approvedAt)) next.status = next.main ? 'generated' : 'draft';
   const out = before ? settle(before, next) : next;
   // DB(jsonb)는 NUL 과 반쪽 난 그림 글자를 받지 않는다
   return JSON.parse(JSON.stringify(out), (_k, v) => (typeof v === 'string' ? v.replace(/\0|\p{Surrogate}/gu, '') : v)) as Post;
@@ -109,11 +109,11 @@ export async function approvePost(store: PostStore, id: string, base: string, by
   if (before.updatedAt !== base) throw new PostError(409, CONFLICT);
   if (!before.main) throw new PostError(400, '본문이 없습니다. 글을 먼저 만드세요.');
   if (!before.social) throw new PostError(400, 'SNS·카드 문구가 없습니다. 문구를 먼저 만드세요.');
-  if (before.status === 'published') throw new PostError(400, '이미 게시한 글입니다.');
+  if (before.status === 'published' && before.approvedAt) throw new PostError(400, '이미 게시한 글입니다.');
   const errs = checkPost(before, { names: [] }).filter((f) => f.level === 'error');
   if (errs.length) throw new PostError(400, `점검 오류가 ${errs.length}개 남아 승인할 수 없습니다 (${errs[0].where}: ${errs[0].message})`);
   const at = stamp(base);
-  const next: Post = { ...before, status: 'approved', approvedAt: at, approvedBy: by, updatedAt: at, updatedBy: by };
+  const next: Post = { ...before, status: approvedStatus(before), approvedAt: at, approvedBy: by, updatedAt: at, updatedBy: by };
   if (!(await store.replace({ post: next, deletedAt: null }, base))) throw new PostError(409, CONFLICT);
   return next;
 }

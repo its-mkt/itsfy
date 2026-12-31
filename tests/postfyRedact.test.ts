@@ -18,7 +18,8 @@ describe('고객사 이름 가리기', () => {
   });
   it('연락처를 지우고 날짜·모델명·사양은 남긴다', () => {
     const r = redact('a.b@c.co.kr 010-1234-5678 01012345678 02-123-4567 123-45-67890 900101-1234567 1588-1234', []);
-    expect(r).toEqual({ hits: [], text: Array(7).fill('[삭제됨]').join(' '), contacts: 7 });
+    expect(r).toMatchObject({ hits: [], text: Array(7).fill('[삭제됨]').join(' ') });
+    expect(r.contacts).toHaveLength(7);
     const keep = '2026-12-17 W5-2445 DDR5-4800 128GB 3,000만원 2026-1217-001';
     expect(redact(keep, []).text).toBe(keep);
   });

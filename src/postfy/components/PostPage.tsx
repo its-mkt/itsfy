@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw, Undo2, WandSparkles, X } from 'lucide-react';
 import { Button, Field, Notice, Spinner, TextInput } from '@its-mkt/its-ui';
 import { type ChannelId, type Post, type Section, NOTE_MAX, factsForWriting, hashOf, unsupported } from '../../../shared/post';
-import { checkPost, contentHash } from '../../../shared/postCheck';
+import { PREV, checkPost, contentHash, nameIn } from '../../../shared/postCheck';
 import ErrorHelpBox from '../../components/ErrorHelpBox';
 import Stepper from '../../components/Stepper';
 import { Fold } from '../../components/ui';
@@ -12,6 +12,7 @@ import FactsEditor from './FactsEditor';
 import ContentEditor from './ContentEditor';
 import ImagesEditor from './ImagesEditor';
 import CheckPanel from './CheckPanel';
+import NameForm from './NameForm';
 import ChannelTabs from './ChannelTabs';
 
 const STEPS = ['원자료', '사실 확인', '글 고치기', '점검·복사'] as const;
@@ -32,7 +33,9 @@ interface Props {
 }
 
 export default function PostPage({ post, names, onNames, update, onApprove, onBusy, fresh, saved, blocked }: Props) {
-  const step = post.main ? 4 : post.facts ? 2 : 1;
+  /** 방금 만든 글은 먼저 읽게 한다 — 「점검·복사로」를 눌러야 다음 단계 */
+  const [unread, setUnread] = useState(false);
+  const step = post.main ? (unread ? 3 : 4) : post.facts ? 2 : 1;
   const [shown, setShown] = useState(step);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -79,7 +82,8 @@ export default function PostPage({ post, names, onNames, update, onApprove, onBu
       update((p) => ({ ...withMain({ ...p, factsConfirmedAt: now() }, r.value), costUsd: p.costUsd + r.costUsd }));
       setNote('');
       setBusy('SNS·카드 문구를 쓰는 중');
-      setShown(4);
+      setUnread(true);
+      setShown(3);
       await social(next, (m) => setBusy(`SNS·카드 문구를 쓰는 중 — ${m}`), sig);
     });
   const revise = (sec: Section, n: string) =>
@@ -101,7 +105,15 @@ export default function PostPage({ post, names, onNames, update, onApprove, onBu
   }, [shown]);
 
   const stale = !!post.main && !!post.facts && post.factsHash !== hashOf(factsForWriting(post.facts));
-  const blockGen = !post.facts ? '' : blocked ? blocked : post.facts.conflicts.length ? '서로 다른 값을 먼저 정하세요.' : unsupported(post.facts, post.sourceText).length ? '근거 없는 값을 먼저 확인하세요.' : '';
+  // Claude 에게 보내기 전에 실명이 섞였는지 본다. 이름을 모르면(글을 새로 열었을 때) 먼저 받는다
+  const needName = !names.length && !post.noCustomer && !post.revealCustomer;
+  const leak = findings.find((f) => f.code === 'C01' && f.where !== PREV);
+  const guard = (n = '') =>
+    blocked ? blocked
+    : needName ? '위에 고객사 이름을 먼저 넣으세요. 실명이 섞여 나가지 않는지 확인합니다.'
+    : leak ? `${leak.where}에 고객사 실명이 있습니다. 가린 이름으로 바꾸세요.`
+    : nameIn(n, names) ? '요청에 고객사 실명이 있습니다. 「고객사」로 바꿔 쓰세요.' : '';
+  const blockGen = !post.facts ? '' : guard(note) ? guard(note) : post.facts.conflicts.length ? '서로 다른 값을 먼저 정하세요.' : unsupported(post.facts, post.sourceText).length ? '근거 없는 값을 먼저 확인하세요.' : '';
   /** 이름을 넣고 확인한 글이라는 기록 (이름은 남기지 않는다) */
   const checked = (p: Post) => (names.length ? { at: now(), contentHash: contentHash(p) } : p.nameCheck);
   const onImages = (f: (l: Post['images']) => Post['images']) => update((p) => ({ ...p, images: f(p.images) }));
@@ -110,8 +122,7 @@ export default function PostPage({ post, names, onNames, update, onApprove, onBu
       const list = { ...p.published };
       if (url) list[c] = { url, at: list[c]?.at ?? now() };
       else delete list[c];
-      const any = Object.values(list).some((x) => /^https?:\/\/\S+$/.test(x.url));
-      return { ...p, published: list, status: any ? 'published' : p.status === 'published' ? 'generated' : p.status };
+      return { ...p, published: list }; // 상태는 settle 이 정한다 (승인한 글 + 모든 채널 주소 = 게시 완료)
     });
 
   return (
@@ -123,6 +134,8 @@ export default function PostPage({ post, names, onNames, update, onApprove, onBu
       <Stepper steps={STEPS} from={1} step={step} shown={shown} onPick={setShown} />
       {busy && <Notice tone="info" title={<span className="pf-busy"><Spinner /> {busy}</span>} action={<Button size="sm" icon={X} onClick={() => abort.current?.abort()}>취소</Button>}>본문은 20초쯤, 나머지는 10초쯤 걸립니다. 이 화면을 닫지 마세요.</Notice>}
       {error && <ErrorHelpBox error={error} retry="단추를 다시 누르세요." />}
+
+      {needName && post.facts && (shown === 2 || shown === 3) && <section className="panel"><NameForm masked={post.maskedCustomer} onNames={onNames} /></section>}
 
       {shown === 1 && (
         <section className="panel">
@@ -150,11 +163,11 @@ export default function PostPage({ post, names, onNames, update, onApprove, onBu
 
       {shown === 3 && post.main && (
         <>
-          <ContentEditor post={post} disabled={!!busy} onMain={(main) => update((p) => ({ ...p, main }))} onSocial={(so) => update((p) => ({ ...p, social: so }))} onRevise={revise} />
+          <ContentEditor post={post} disabled={!!busy} onMain={(main) => update((p) => ({ ...p, main }))} onSocial={(so) => update((p) => ({ ...p, social: so }))} onRevise={revise} guard={guard} />
           <ImagesEditor post={post} disabled={!!busy} onImages={onImages} onChange={(v) => update((p) => ({ ...p, ...v }))} />
           <div className="actions pf-end">
             {post.prevContent && <Button icon={Undo2} disabled={!!busy} onClick={() => update(swapPrev)}>직전 글과 바꾸기</Button>}
-            <Button variant="primary" icon={ArrowRight} iconPosition="end" onClick={() => setShown(4)}>점검·복사로</Button>
+            <Button variant="primary" icon={ArrowRight} iconPosition="end" disabled={!!busy} onClick={() => { setUnread(false); setShown(4); }}>점검·복사로</Button>
           </div>
         </>
       )}
@@ -162,8 +175,8 @@ export default function PostPage({ post, names, onNames, update, onApprove, onBu
       {shown === 4 && post.main && (
         <>
           {!busy && (!post.social || post.mainHash !== hashOf(post.main)) && (
-            <Notice tone={post.social ? 'info' : 'warn'} role="note" action={<Button size="sm" icon={WandSparkles} disabled={!!blocked} onClick={() => run('SNS·카드 문구를 쓰는 중', (s, sig) => social(post, s, sig))}>SNS 문구 {post.social ? '다시 ' : ''}만들기</Button>}>
-              {post.social ? '본문을 고친 뒤 SNS·카드 문구를 다시 만들지 않았습니다.' : 'SNS·카드 문구가 아직 없습니다.'}
+            <Notice tone={post.social ? 'info' : 'warn'} role="note" action={<Button size="sm" icon={WandSparkles} disabled={!!guard()} onClick={() => run('SNS·카드 문구를 쓰는 중', (s, sig) => social(post, s, sig))}>SNS 문구 {post.social ? '다시 ' : ''}만들기</Button>}>
+              {post.social ? '본문을 고친 뒤 SNS·카드 문구를 다시 만들지 않았습니다.' : 'SNS·카드 문구가 아직 없습니다.'}{guard() && ` ${needName ? '다시 만들려면 아래 자동 점검에서 고객사 이름을 먼저 넣으세요.' : guard()}`}
             </Notice>
           )}
           <CheckPanel

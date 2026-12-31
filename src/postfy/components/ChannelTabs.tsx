@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Copy, Download } from 'lucide-react';
 import { Button, Field, Notice, TextInput } from '@its-mkt/its-ui';
 import { type ChannelId, type Post, CHANNEL_NAME } from '../../../shared/post';
-import { filled } from '../../../shared/postCheck';
+import { filled, isApproved } from '../../../shared/postCheck';
 import { CheckField, Seg } from '../../components/ui';
 import { copyRich, copyText } from '../../lib/clipboard';
 import { renderItket } from '../lib/render/itket';
@@ -58,7 +58,7 @@ export default function ChannelTabs({ post, blocked, onPublished }: { post: Post
     <section className="panel pf-channels">
       <h2 className="panel__title">채널별 복사 <small>게시는 사람이 합니다</small></h2>
       <Seg<Tab> aria-label="채널" value={tab} onChange={setTab} items={[{ value: 'itket', label: '아이티켓' }, { value: 'blog', label: '네이버 블로그' }, { value: 'sns', label: 'SNS' }, { value: 'cards', label: '카드 문구' }, { value: 'notice', label: '사내 공지' }]} />
-      {blocked && <Notice tone="warn" role="note">{blocked}</Notice>}
+      {blocked ? <Notice tone="warn" role="note">{blocked}</Notice> : !isApproved(post.status) && <Notice tone="info" role="note">아직 승인 전인 글입니다. 붙여넣어 보는 것은 괜찮지만, 게시는 위에서 승인한 뒤에 하세요.</Notice>}
       {tab === 'itket' && (
         <>
           <p className="pf-title">{itket.title}</p>
