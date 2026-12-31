@@ -1,5 +1,5 @@
 // 로컬 API 서버: 개발 중 화면(Vite)에서 /api 로 들어온 요청을 받아 Claude API 를 부른다
-// 배포(its.itket.com/pagefy)에서는 같은 일을 Supabase 함수(supabase/functions/pagefy)가 한다 — 둘 다 core/ 를 쓴다
+// 배포(its.itket.com/itsfy)에서는 같은 일을 Supabase 함수(supabase/functions/pagefy)가 한다 — 둘 다 core/ 를 쓴다
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

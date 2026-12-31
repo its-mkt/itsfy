@@ -187,7 +187,7 @@ async function notifyFailure(cfg: OpsConfig, row: { email: string; action: strin
           `걸린 시간: ${Math.round(row.duration_ms / 1000)}초`,
           `오류: ${row.error ?? '(내용 없음)'}`,
           '',
-          '같은 종류의 실패는 1시간 동안 다시 알리지 않습니다. 전체 목록: https://its.itket.com/pagefy/#admin',
+          '같은 종류의 실패는 1시간 동안 다시 알리지 않습니다. 전체 목록: https://its.itket.com/itsfy/pagefy/admin/',
         ].join('\n'),
       }),
       signal: AbortSignal.timeout(8_000),
