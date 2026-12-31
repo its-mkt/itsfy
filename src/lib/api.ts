@@ -2,11 +2,14 @@
 import { normMarket } from '../../shared/markets';
 import { boardYear, pickBoard } from '../../shared/types';
 import type { Channel, GodoGoods, HealthInfo, PlanRequest, ReviewRequest, SectionRequest, StreamEvent } from '../../shared/types';
+import type { FactsRequest, ReviseRequest, WriteRequest } from '../../shared/post';
 import type { AdminSettingsRequest, AdminStats, BudgetInfo } from '../../shared/ops';
 import type { UploadTarget } from '../../core/upload';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, currentToken } from './supabase';
 
 /** true 면 생성 API 로 Supabase 함수를 쓴다 (배포). 개발 중에도 VITE_PAGEFY_CLOUD=1 이면 함수를 쓴다 (실제 Claude 비용) */
+/** 이미지 공개 주소 루트 기본값 (서버 설정과 같아야 올릴 수 있다) */
+export const DEFAULT_PUBLIC_ROOT = 'https://itketweb.hgodo.com/data/detail';
 export const CLOUD = import.meta.env.PROD || import.meta.env.VITE_PAGEFY_CLOUD === '1';
 /**
  * true 면 로그인한다 — 로그인 화면·광고 인사이트 권한 확인·변환 내역 계정 저장(pagefy_jobs).
@@ -14,6 +17,9 @@ export const CLOUD = import.meta.env.PROD || import.meta.env.VITE_PAGEFY_CLOUD =
  */
 export const AUTH = CLOUD || import.meta.env.VITE_PAGEFY_LOGIN === '1';
 const BASE = CLOUD ? `${SUPABASE_URL}/functions/v1/pagefy` : `${import.meta.env.BASE_URL}api`;
+
+/** Postfy(post/…)는 배포에서 다른 함수(postfy)를 쓴다 */
+const urlOf = (path: string) => (CLOUD && path.startsWith('post/') ? `${SUPABASE_URL}/functions/v1/postfy/${path.slice(5)}` : `${BASE}/${path}`);
 
 async function headers(json = false): Promise<Record<string, string>> {
   const h: Record<string, string> = json ? { 'Content-Type': 'application/json' } : {};
@@ -45,10 +51,14 @@ export const NO_RESPONSE_MSG = '서버에 연결하지 못했습니다 — 서�
 const noResponse = () => Object.assign(new Error(NO_RESPONSE_MSG), { noResponse: true });
 export const isNoResponse = (e: unknown) => !!(e && typeof e === 'object' && (e as { noResponse?: boolean }).noResponse);
 
-async function stream(path: 'plan' | 'section' | 'review', body: PlanRequest | SectionRequest | ReviewRequest, onEvent: (e: StreamEvent) => void, signal: AbortSignal) {
+/** Postfy 도 같은 방식으로 부른다 (post/… , src/postfy/lib/postApi.ts) */
+type StreamPath = 'plan' | 'section' | 'review' | `post/${'facts' | 'write' | 'revise'}`;
+type StreamBody = PlanRequest | SectionRequest | ReviewRequest | FactsRequest | WriteRequest | ReviseRequest;
+
+async function stream(path: StreamPath, body: StreamBody, onEvent: (e: StreamEvent) => void, signal: AbortSignal) {
   let r: Response;
   try {
-    r = await fetch(`${BASE}/${path}`, { method: 'POST', headers: await headers(true), body: JSON.stringify(body), signal });
+    r = await fetch(urlOf(path), { method: 'POST', headers: await headers(true), body: JSON.stringify(body), signal });
   } catch (err) {
     if (signal.aborted) throw err; // 사용자가 취소함
     throw noResponse(); // 네트워크·서버 앞단에서 끊김 (CORS 없는 503 도 여기로 온다)
@@ -99,8 +109,8 @@ export interface StreamResult {
 
 /** 스트림을 끝까지 받아 글 전체를 돌려준다 (status·thinking 은 콜백으로) */
 export async function collect(
-  path: 'plan' | 'section' | 'review',
-  body: PlanRequest | SectionRequest | ReviewRequest,
+  path: StreamPath,
+  body: StreamBody,
   cb: { status?: (m: string) => void; thinking?: (t: string) => void; text?: (all: string) => void },
   signal: AbortSignal,
 ): Promise<StreamResult> {
@@ -150,17 +160,21 @@ export interface UploadedItem {
   backup?: string;
 }
 
-async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+const postJson = <T>(path: string, body: unknown, signal?: AbortSignal) => sendJson<T>('POST', path, body, signal);
+/** Postfy 글 저장·목록 (src/postfy/lib/postApi.ts) */
+export const callPost = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal) => sendJson<T>(method, `post/${path}`, body, signal);
+
+async function sendJson<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let r: Response;
   try {
-    r = await fetch(`${BASE}/${path}`, { method: 'POST', headers: await headers(true), body: JSON.stringify(body), signal });
+    r = await fetch(urlOf(path), { method, headers: await headers(body !== undefined), body: body === undefined ? undefined : JSON.stringify(body), signal });
   } catch (err) {
     if (signal?.aborted) throw err;
     // 브라우저 원문 「Failed to fetch」 대신 — 서버(함수)에 닿지 못했거나 응답 전에 끊김
     throw new Error('서버에 연결하지 못했습니다 (일시적인 장애일 수 있음). 잠시 뒤 다시 시도하세요.');
   }
   if (!r.ok && [502, 503, 504].includes(r.status) && !(r.headers.get('content-type') ?? '').includes('json')) throw new Error(`서버가 응답하지 못했습니다 (${r.status} · 일시적인 장애일 수 있음). 잠시 뒤 다시 시도하세요.`);
-  if (!r.ok) throw new Error(await errorOf(r));
+  if (!r.ok) throw Object.assign(new Error(await errorOf(r)), { status: r.status });
   return r.json();
 }
 

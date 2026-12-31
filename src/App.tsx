@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '@its-mkt/its-ui';
-import type { Session } from '@supabase/supabase-js';
+import { AppShell, Button } from '@its-mkt/its-ui';
 import { GODO_TARGET_LABEL, TEST_FOLDER, boardIdOk, boardLabel, pickBoard, type GenerateMeta, type HealthInfo, type PlanBundle, type PsdSummary, type RevisionImage, type SectionRequest, type UsageInfo, imageBaseUrl } from '../shared/types';
-import { AUTH, CLOUD, collect, fetchHealth, isNoResponse, uploadCheck, uploadFiles, uploadTargetFor, uploadRemove, uploadVerify, type UploadedItem, type UploadTarget } from './lib/api';
-import { canUse, fetchRole, supabase, type Role } from './lib/supabase';
+import { AUTH, CLOUD, DEFAULT_PUBLIC_ROOT, collect, fetchHealth, isNoResponse, uploadCheck, uploadFiles, uploadTargetFor, uploadRemove, uploadVerify, type UploadedItem, type UploadTarget } from './lib/api';
+import { supabase } from './lib/supabase';
+import { useAccess } from './lib/useAccess';
 import { bitmapToUrl, cutImages, localizeHtml, type CutImage } from './lib/images';
 import { checkOutput, copySection, parsePlanOutput, parseSectionOutput, type Check, type ParsedOutput } from './lib/output';
 import { fixRequest, fixScore, fmtScore, improved, notWorse, planShape } from './lib/autofix';
@@ -18,6 +18,9 @@ import type { ErrorHelp } from './lib/errorHelp';
 import { SLUG_BLOCK, fmtBytes, kstDate, productNameFromFile, readLocal, todayRev, toSlug, writeLocal } from './lib/util';
 import { busyJobIds, deleteJob, editBase, filterOn, fileKeyOf, findJobsWithHtml, savedEditFor, fullJob, jobById, jobBySlug, listInfo, listTrash, markInterruptedLocal, trashCount, trashSoonCount, trashJob, untrashJob, getFile, listJobsPage, markInterrupted, prune, putJob, requestPersist, forkJob, jobsForProduct, replacePsdJob, sameFile, sameGroup, sameMeta, samePlatform, saveFile, saveJobNote, sameNote, setUploaded, settingsToSave, platformMoved, platformLabel, savesToAccount, touchRunning, type Job, type JobFilter, type JobNote, type Platform, type PrevPlan } from './lib/jobs';
 import { purgeExpired } from './lib/trash';
+import ToolSidebar from './components/ToolSidebar';
+import { menuItems } from './lib/menu';
+import { pageNow, urlOf } from './lib/tools';
 import Header, { type View } from './components/Header';
 import HelpPanel from './components/HelpPanel';
 import { TesterDialog, type TesterSource } from './components/TesterPanel';
@@ -94,7 +97,7 @@ export interface Result {
 }
 
 // ───── 주소(쿼리) ↔ 화면 ─────
-// GitHub Pages 라 경로(/pagefy/job/…)는 새로고침하면 404 → 쿼리로 둔다
+// 메뉴는 경로(/pagefy/jobs/ · job · help · admin — shared/pages.ts), 어느 작업인지는 쿼리로 둔다 (GitHub Pages 는 미리 놓아 둔 경로만 열린다)
 //   /pagefy/                    첫 화면
 //   /pagefy/?markup=<제품 슬러그>&rev=<rev>   작업 열기 — 슬러그는 이미지 서버 폴더 이름(규칙 6-1)이라 영문이고 안 바뀐다
 //                                          (새로고침해도 다시 열림 — 저장된 계획으로 다시 만들어 Claude 비용 없음)
@@ -126,14 +129,18 @@ function readRoute(): Route {
     trash: q.has('trash'),
   };
 }
-/** 메뉴 화면 (#jobs · #help · #admin) — 작업 주소(?markup=…)와 따로 움직인다 */
 /** 변환 내역 한 페이지 작업 수 */
 const JOB_PAGE = 20;
-const VIEW_OF_HASH: Record<string, View> = { '#jobs': 'jobs', '#job': 'job', '#help': 'help', '#admin': 'admin' };
-const viewOfHash = (): View => {
+/** 화면 주소 (쿼리 앞까지) */
+const pathOf = (v: View) => urlOf('pagefy', v === 'work' ? '' : v);
+/** 2026-12-31 까지의 메뉴 주소(#jobs)와 즐겨찾기 */
+const OLD_HASH: Record<string, View> = { '#jobs': 'jobs', '#job': 'job', '#help': 'help', '#admin': 'admin', '#tester': 'jobs' };
+/** 메뉴 화면 — 작업 주소(?markup=…)와 따로 움직인다 */
+const viewOfPath = (): View => {
   // 옛 메뉴 「쇼핑몰 미리보기」(#tester, 2026-11-30 뺌) 주소·즐겨찾기 → 변환 이력 (거기 머리의 「HTML 붙여넣어 미리보기」로 같은 화면을 연다)
-  if (window.location.hash === '#tester') window.history.replaceState(null, '', window.location.pathname + window.location.search + '#jobs');
-  return VIEW_OF_HASH[window.location.hash] ?? 'work';
+  const old = OLD_HASH[window.location.hash];
+  if (old) window.history.replaceState(null, '', pathOf(old) + window.location.search);
+  return pageNow('pagefy') || 'work';
 };
 function routeUrl(r: Route) {
   const view = r.html ? '&view=html' : '';
@@ -168,8 +175,6 @@ const routeIs = (r: Route, j: Job | null | undefined) =>
       (!r.ch || r.ch === j.settings.channel) &&
       (r.ch !== 'openmarket' || !r.pf || r.pf === j.settings.market));
 
-/** 마지막으로 확인한 권한 (계정 id 와 함께) — 다음 접속 때 화면을 바로 열기 위함 */
-const ROLE_KEY = 'pagefy.role';
 /** 마지막 생성 서버 확인 결과 — 다음에 열 때 먼저 보여 준다 */
 const HEALTH_KEY = CLOUD ? 'pagefy.health' : 'pagefy.health.local';
 /** 계획 요청에 보낼 타일 이미지 합계 상한 (base64 글자 수) — core/validate.ts 의 MAX_TILE_B64 와 같게 (Claude API 요청 한도 32MB) */
@@ -180,7 +185,6 @@ function checkTileSize(tiles: { data: string }[]) {
   if (total > MAX_TILE_B64)
     throw new Error(`PSD 가 너무 길거나 사진이 많아 한 번에 보낼 수 없습니다 (이미지 ${(total / 1048576).toFixed(0)}MB, 한도 ${MAX_TILE_B64 / 1048576}MB). PSD 를 두 개로 나눠서 만들어 주세요.`);
 }
-const DEFAULT_PUBLIC_ROOT = 'https://itketweb.hgodo.com/data/detail';
 /** 섹션을 동시에 몇 개씩 만들지 (API 요청 한도 고려) */
 const CONCURRENCY = 4;
 
@@ -261,11 +265,9 @@ const BUSY_MSG = '다른 탭(창)이나 다른 PC에서 이 작업을 만들고 
 
 export default function App() {
   // 로그인 (배포, 또는 개발 중 VITE_PAGEFY_LOGIN=1 — 광고 인사이트 계정)
-  const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(!AUTH);
+  const { session, role, allowed, gate } = useAccess(AUTH);
   /** 만든 사람 — 작업에 남기는 이름 (광고 인사이트 계정 이름, 없으면 이메일 앞부분). 로컬 개발은 확인용 이름 */
   const me = AUTH ? (session ? session.user.user_metadata?.name || session.user.email?.split('@')[0] : undefined) : LOCAL_USER.name;
-  const [role, setRole] = useState<Role | null>(AUTH ? null : 'admin');
 
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
@@ -293,7 +295,7 @@ export default function App() {
   // 결과가 같으면 같은 객체 — 메모·등록 주소만 바뀌어도 결과 화면의 확인 상태가 풀리지 않게 (HTML·계획·설정이 바뀔 때만 새로)
   const viewResult = useMemo(() => (viewJob ? noPsdResult(viewJob) : null), [viewJob?.id, viewJob?.html, viewJob?.plan, viewJob?.meta, viewJob?.baseUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   /** 메뉴 화면. 만들기 화면은 숨기기만 하고 그대로 둔다 (도움말을 보고 와도 작업·결과가 그대로) */
-  const [view, setViewState] = useState<View>(viewOfHash);
+  const [view, setViewState] = useState<View>(viewOfPath);
   /** 목록 읽기(refreshJobs)가 지금 화면을 알도록 — 거르기는 변환 내역 화면에서만 건다 */
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -306,7 +308,7 @@ export default function App() {
       closeCurrent();
       setViewJob(null);
     }
-    window.history.pushState(null, '', window.location.pathname + (leaveJob ? '' : window.location.search) + (v === 'work' ? '' : `#${v}`));
+    window.history.pushState(null, '', pathOf(v) + (leaveJob ? '' : window.location.search));
     setViewState(v);
     window.scrollTo({ top: 0 });
   };
@@ -561,41 +563,6 @@ export default function App() {
     putJob(next).then(() => refreshJobs(true), (e) => console.warn('[jobs] 저장 실패', e));
   }
 
-  useEffect(() => {
-    if (!AUTH) return;
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setAuthReady(true);
-    });
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
-  }, []);
-
-  useEffect(() => {
-    // 로그인 상태를 읽기 전(authReady 전)에는 판정하지 않는다 — 안 그러면 첫 화면에 몇 초간 "승인된 계정만" 안내가 잘못 뜬다
-    if (!AUTH || !authReady) return;
-    // 약 1시간마다 토큰이 갱신될 때 role 을 null 로 비우면 작업 화면이 로그인 화면으로 바뀌어 결과가 사라진다 → 확인이 끝날 때까지 이전 역할 유지
-    // 확인 요청이 잠깐 실패(null)하면, 이미 승인된 역할이 있었을 때는 그대로 둔다 (처음 확인일 때만 invalid)
-    // 권한 확인(구글 Apps Script)은 1~3초 걸린다 → 이 계정이 지난번에 승인돼 있었으면 그 역할로 먼저 화면을 열고, 확인 결과로 바로잡는다
-    // (화면만 먼저 여는 것 — 생성·저장 요청은 서버·DB 가 매번 권한을 다시 확인한다)
-    // 로컬 개발(VITE_PAGEFY_LOGIN=1)은 변환 내역을 계정에 저장하려고 로그인만 쓴다 — 로컬 서버는 권한을 보지 않으므로
-    // 권한 확인(Apps Script)을 건너뛰고 로그인돼 있으면 바로 연다 (2026-12-01 사용자). 계정 표는 RLS 가 본인 것만 허용
-    if (!CLOUD) return setRole(session ? 'admin' : 'guest');
-    if (session) {
-      const uid = session.user.id;
-      const cached = readLocal<{ uid: string; role: Role } | null>(ROLE_KEY, null);
-      const remembered = cached?.uid === uid && canUse(cached.role) ? cached.role : null;
-      // 로그인이 잠깐 비었다 돌아온 경우(prev = 'guest', 토큰 갱신·같은 주소의 광고 인사이트 탭)에는 비로그인 값을 버린다 —
-      // 기억한 권한이 있으면 그것으로 바로 다시 열고, 없으면 null 로 두어 확인 중 창을 띄운다 (메뉴·목록만 빠진 화면이 남던 문제, 2026-12-01)
-      setRole((prev) => (canUse(prev) ? prev : (remembered ?? (prev === 'guest' ? null : prev))));
-      fetchRole(session.access_token).then((r) => {
-        setRole((prev) => r ?? (canUse(prev) ? prev : 'invalid'));
-        if (r) writeLocal(ROLE_KEY, { uid, role: r });
-      });
-    } else setRole('guest');
-  }, [authReady, session?.access_token]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const allowed = canUse(role);
   useEffect(() => {
     if (!allowed) return;
     // 생성 서버 확인은 함수 시작·권한 확인 때문에 몇 초 걸린다 (2026-12-01 실측 5.6초) → 지난번 결과로 먼저 열고 확인 결과로 바로잡는다.
@@ -972,10 +939,10 @@ export default function App() {
   function syncUrl(replace = false) {
     const want = routeUrl(currentRoute());
     if (want === window.location.pathname + window.location.search) return;
-    // 작업 페이지로 막 넘어온 빈 주소(#job, 작업 없음)는 그 작업 주소로 바꿔 쓴다 — 뒤로 가기 한 번에 목록으로 (빈 작업 페이지를 거치지 않게)
-    const bareJob = !window.location.search && window.location.hash === '#job';
-    if (replace || bareJob) window.history.replaceState(null, '', want + window.location.hash);
-    else window.history.pushState(null, '', want + window.location.hash);
+    // 작업 페이지로 막 넘어온 빈 주소(/job/, 작업 없음)는 그 작업 주소로 바꿔 쓴다 — 뒤로 가기 한 번에 목록으로 (빈 작업 페이지를 거치지 않게)
+    const bareJob = !window.location.search && pageNow('pagefy') === 'job';
+    if (replace || bareJob) window.history.replaceState(null, '', want);
+    else window.history.pushState(null, '', want);
   }
   // 화면이 바뀌면 주소에 쌓는다 (뒤로 가기로 돌아올 수 있게)
   useEffect(() => {
@@ -988,7 +955,7 @@ export default function App() {
 
   /** 주소대로 화면 맞추기 (처음 열 때·뒤로/앞으로 가기) */
   async function applyRoute(r: Route) {
-    // 메뉴(#help·#admin)만 바뀐 뒤로/앞으로 가기 — 작업 화면은 그대로
+    // 메뉴(/help/·/admin/)만 바뀐 뒤로/앞으로 가기 — 작업 화면은 그대로
     if (routeUrl(r) === routeUrl(currentRoute())) return;
     if (running || loading) {
       // 만드는 중엔 떠나지 않는다 — 주소를 지금 화면으로 되돌린다 (기록을 새로 쌓지 않고 바꿔서 「앞으로」가 끊기지 않게)
@@ -998,14 +965,15 @@ export default function App() {
     }
     routeBusy.current = true;
     try {
-      // 작업 주소(?job·?markup)는 작업 페이지에서 연다 — 예전에 공유한 주소(#job 없음)도 「변환 내역」 아래 작업 페이지로
+      // 작업 주소(?job·?markup)는 작업 페이지에서 연다 — 예전에 공유한 주소(/job/ 없음)도 「변환 내역」 아래 작업 페이지로
       if ((r.job || r.markup) && viewRef.current === 'work') {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search + '#job');
+        window.history.replaceState(null, '', pathOf('job') + window.location.search);
         setViewState('job');
       }
       if (!r.job && !r.markup) {
         if (loadedRef.current || viewJobRef.current) closeCurrent();
         if (r.trash) {
+          window.history.replaceState(null, '', pathOf('jobs') + window.location.search);
           setViewState('jobs'); // 휴지통은 변환 이력 화면에만 있다
           await openTrash();
         }
@@ -1060,7 +1028,7 @@ export default function App() {
   // 뒤로/앞으로 가기
   useEffect(() => {
     const onPop = () => {
-      setViewState(viewOfHash());
+      setViewState(viewOfPath());
       if (routeReady.current) applyRouteRef.current(readRoute());
     };
     window.addEventListener('popstate', onPop);
@@ -1922,10 +1890,6 @@ export default function App() {
     if (running) document.getElementById('result')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [running]);
 
-  // 토큰 갱신 중(role 확인 중)이라도 이미 로그인돼 있으면 작업 화면을 유지한다
-  // 접속 관문 하나로 — checking: 처음 접속(기억한 권한 없음)에 로그인 상태를 읽거나 권한(whoami)을 묻는 중 → 작업 화면 위에 확인 중 창 (광고 인사이트와 같게)
-  // login: 로그인·승인 안내 화면. 세션이 있는데 권한이 아직 비로그인('guest')이면 로그인이 돌아와 다시 확인하는 중 → 이때도 확인 중 창 (광고 인사이트와 같은 기준)
-  const gate = !AUTH || allowed ? null : !authReady || (session && (role === null || role === 'guest')) ? 'checking' : 'login';
   const showLogin = gate === 'login';
 
   // 에디터 미리보기의 「지금 결과 불러오기」 — 복사 구간 + 채널에 맞는 에디터, 업로드 전 이미지는 미리보기에서만 브라우저 안 그림으로
@@ -1956,7 +1920,7 @@ export default function App() {
   const [testerModal, setTesterModal] = useState<TesterSource | 'blank' | null>(null);
   const openTester = (src: TesterSource) => setTesterModal(src);
 
-  // 변환 내역 — 머리말 메뉴 「변환 내역」(#jobs) 전용 화면 + 만들기 첫 화면의 「최근 작업」(최근 5건, 2026-11-24)
+  // 변환 내역 — 머리말 메뉴 「변환 내역」(jobs/) 전용 화면 + 만들기 첫 화면의 「최근 작업」(최근 5건, 2026-11-24)
   const jobsProps = { jobs, filter: jobFilter, onFilter: setJobFilter, currentId: jobId, busy: !!loading || running, account: savesToAccount(), more: moreJobs, loading: jobsLoading, onMore: showMoreJobs, page: jobPage, total: jobsTotal, pageSize: JOB_PAGE, onPage: goJobPage, onRefresh: () => refreshJobs(true), onRemove: removeJob, trash, trashN, trashSoon, trashLoading, onTrashOpen: openTrash, onTrashClose: () => setTrash(null), onRestore: restoreFromTrash, onPurge: purgeFromTrash, imageServer: !!health?.upload, onEditInfo: editJobNote };
   // 「⋯ → PSD 교체…」 — 작업 페이지(#job)에서 새 PSD 로 연다
   const replaceFromList = (j: Job, f: File) => {
@@ -2029,7 +1993,11 @@ export default function App() {
   );
 
   return (
-    <div className="app">
+    <AppShell
+      className="app"
+      // 로그인·권한 확인 뒤에만 (머리 메뉴와 같은 때)
+      sidebar={allowed && !showLogin ? <ToolSidebar current="pagefy" menu={menuItems((v) => (v === 'jobs' ? goJobsMenu() : setView(v)), goHome)} onHome={goHome} view={view} homeBusy={(view === 'work' || view === 'job') && (running || !!loading)} /> : undefined}
+      header={
       <Header
         health={health}
         error={healthError}
@@ -2053,6 +2021,8 @@ export default function App() {
         showAdmin={role === 'admin'}
         budgetAlert={!!budget && budget.spentUsd >= budget.capUsd * BUDGET_WARN_RATIO}
       />
+      }
+    >
       {/* 파일은 놓는 칸에서만 받는다 — 그 밖에 떨어뜨리면 무시 (실수로 다른 PSD 가 열리지 않게). PSD 를 연 뒤 다른 PSD 는 머리의 「새 PSD」로 */}
       <DropGuard />
       {/* 새 PSD 를 올렸는데 같은 제품명 작업이 있을 때 — 기존 작업의 PSD 교체 · 같은 PSD 면 그 작업 열기 · 새 작업 */}
@@ -2100,7 +2070,7 @@ export default function App() {
       {/* 「에디터 미리보기」 — 결과 화면 위에 큰 모달로 */}
       <TesterDialog src={allowed ? testerModal : null} onClose={() => setTesterModal(null)} current={resultTester} findJobs={findJobsWithHtml} onPick={pickForTester} />
       {gate === 'checking' && <AccessChecking />}
-      <main className="app__main">
+      <div className="app__main">
         {showLogin ? (
           <LoginPanel session={session} role={role} />
         ) : (
@@ -2236,8 +2206,8 @@ export default function App() {
             </div>
           </>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }
 

@@ -7,6 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { buildPlanMessages, buildReviewMessages, buildSectionMessages, buildSystem } from './core/prompt.ts';
 import { RULE_FILES, assembleRules, type RulePlatform } from './core/rules.ts';
+import { corsHeaders, deny, emailOf, json, roleOf, sse, tokenOf } from './core/edge.ts';
 import { describeError, runClaude, usageOfError, type Effort, type RunConfig } from './core/run.ts';
 import { validatePlan, validateReview, validateSection } from './core/validate.ts';
 import type { HealthInfo, PlanRequest, ReviewRequest, SectionRequest, StreamEvent } from './shared/types.ts';
@@ -44,19 +45,6 @@ const denoDial: Dial = async (hostname, port) => {
     },
   };
 };
-/** 기록용: 토큰 안의 이메일 (권한은 whoami 로 이미 확인함 — 여기서는 누가 올렸는지 로그에만) */
-function emailOf(token: string) {
-  try {
-    return (JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { email?: string }).email || '?';
-  } catch {
-    return '?';
-  }
-}
-
-const ALLOWED_ORIGINS = ['https://its.itket.com', 'http://localhost:4000', 'http://localhost:1101'];
-/** 광고 인사이트 수집기 웹앱 (권한 판정: admins·members 명단) */
-const ROLE_URL = 'https://script.google.com/macros/s/AKfycbzQS9yMlp9L_eRaH77QWLsY6GOY7L5hyRk1fkuaAHg8GvJmHHwhPRgr2zWldgbX5-cNcg/exec';
-const ALLOWED_ROLES = new Set(['admin', 'manager', 'member']);
 /** 규칙 사본 (저장소 main) — 2026-11-25 detail_to_markup.md → pagefy.md 로 이름 바꿈. main 에 아직 옛 이름만 있으면 옛 이름으로 읽는다 */
 const RULES_PATHS = ['rules/pagefy.md', 'rules/detail_to_markup.md'];
 const RULES_URL = (p: string) => `https://raw.githubusercontent.com/its-mkt/pagefy/main/${p}`;
@@ -130,69 +118,6 @@ const hasKey = () => !!Deno.env.get('ANTHROPIC_API_KEY');
 let client: Anthropic | null = null;
 const getClient = () => (client ??= new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') }));
 
-// 같은 토큰으로 섹션 요청이 여러 번 오므로 권한 확인 결과를 잠깐 기억한다
-const roleCache = new Map<string, { role: string; at: number }>();
-async function roleOf(token: string): Promise<string> {
-  if (!token) return 'guest';
-  const hit = roleCache.get(token);
-  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.role;
-  try {
-    const r = await fetch(`${ROLE_URL}?whoami=1&access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(10_000) });
-    if (!r.ok) return 'unknown'; // 웹앱 오류는 기억하지 않는다 (5분간 "로그인 만료"로 굳지 않게)
-    const j = (await r.json()) as { role?: string };
-    const role = j.role || 'invalid';
-    if (roleCache.size > 500) roleCache.clear();
-    roleCache.set(token, { role, at: Date.now() });
-    return role;
-  } catch {
-    return 'unknown';
-  }
-}
-
-function corsHeaders(req: Request): Record<string, string> {
-  const origin = req.headers.get('origin') || '';
-  return {
-    'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
-    Vary: 'Origin',
-  };
-}
-
-const json = (req: Request, status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(req), 'Content-Type': 'application/json; charset=utf-8' } });
-
-function sse(req: Request, work: (send: (e: StreamEvent) => void, signal: AbortSignal) => Promise<void>) {
-  const ac = new AbortController();
-  const enc = new TextEncoder();
-  const body = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      const send = (e: StreamEvent) => {
-        try {
-          controller.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`));
-        } catch {
-          // 화면이 연결을 끊음
-        }
-      };
-      try {
-        await work(send, ac.signal);
-      } catch (err) {
-        if (!ac.signal.aborted) send({ type: 'error', message: describeError(err), ...usageOfError(err) });
-      } finally {
-        try {
-          controller.close();
-        } catch {
-          // 이미 닫힘
-        }
-      }
-    },
-    cancel() {
-      ac.abort(); // 화면에서 취소하면 Claude 요청도 끊는다
-    },
-  });
-  return new Response(body, { headers: { ...corsHeaders(req), 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' } });
-}
-
 /** Claude 호출 한 번을 운영 기록에 남긴다 (비용·성공 여부·걸린 시간, 실패면 알림). 기록 실패는 생성에 영향 없음 */
 async function tracked(info: Parameters<typeof trackRun>[1], send: (e: StreamEvent) => void, signal: AbortSignal, work: (send: (e: StreamEvent) => void) => Promise<void>) {
   const run = trackRun(OPS, info, send);
@@ -242,24 +167,14 @@ Deno.serve(async (req) => {
                       : '';
   if (!action) return json(req, 404, { error: '없는 주소입니다.' });
 
-  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const token = tokenOf(req);
   // 권한 확인(구글 Apps Script, 1~5초)을 기다리는 동안 규칙·월 사용액을 미리 읽어 둔다 (2026-12-01 속도 개선).
   // 결과는 권한 확인을 통과한 뒤에만 쓴다 — 규칙은 공개 저장소 사본이고, 사용액은 응답에 실리지 않으면 드러나지 않는다
   if (['health', 'plan', 'section', 'review'].includes(action)) loadRules().catch(() => {});
   const budgetEarly = action === 'health' && OPS ? getBudget(OPS).catch(() => undefined) : undefined;
   const role = await roleOf(token);
-  if (!ALLOWED_ROLES.has(role)) {
-    const why: Record<string, string> = {
-      guest: '회사 계정으로 로그인해야 쓸 수 있습니다.',
-      invalid: '로그인이 만료됐습니다. 새로고침한 뒤 다시 로그인하세요.',
-      pending: '계정 승인을 기다리는 중입니다. 관리자가 승인하면 쓸 수 있습니다.',
-      none: '아직 사용 승인을 요청하지 않은 계정입니다. 계정 관리 화면(광고 인사이트)에서 승인을 요청하세요.',
-      rejected: '승인 요청이 거절된 계정입니다. 마케팅팀 관리자에게 문의하세요.',
-      revoked: '사용 권한이 해제된 계정입니다. 마케팅팀 관리자에게 문의하세요.',
-      unknown: '권한을 확인하지 못했습니다. 잠시 뒤 다시 시도하세요.',
-    };
-    return json(req, role === 'guest' || role === 'invalid' ? 401 : 403, { error: why[role] || '승인된 회사 계정만 쓸 수 있습니다.', role });
-  }
+  const denied = deny(req, role);
+  if (denied) return denied;
 
   if (action === 'health') {
     const body: HealthInfo & { role: string } = {

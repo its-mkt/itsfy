@@ -18,7 +18,11 @@ const ROLE_MSG: Partial<Record<Role, { msg: string; next: string; go?: string }>
   invalid: { msg: '로그인 정보를 확인하지 못했습니다.', next: '로그인이 만료됐거나 잠시 연결이 끊겼습니다. 다시 로그인해 주세요.' },
 };
 
-export default function LoginPanel({ session, role }: { session: Session | null; role: Role | null }) {
+/** 접속 화면 왼쪽의 도구 소개 */
+export interface ToolIntro { name: string; lead: string; point: string }
+const PAGEFY: ToolIntro = { name: 'Pagefy', lead: '상세페이지 PSD 를 쇼핑몰에 붙여넣을 HTML 마크업으로 바꿉니다.', point: 'PSD 는 이 PC 브라우저 안에서만 읽음' };
+
+export default function LoginPanel({ session, role, intro = PAGEFY }: { session: Session | null; role: Role | null; intro?: ToolIntro }) {
   const [id, setId] = useState('');
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
@@ -36,7 +40,7 @@ export default function LoginPanel({ session, role }: { session: Session | null;
   if (session) {
     const m = (role && ROLE_MSG[role]) ?? { msg: '승인된 회사 계정만 쓸 수 있습니다.', next: '계정 상태는 계정 관리 화면에서 확인할 수 있습니다.', go: '계정 관리로 가기' };
     return (
-      <GateShell icon={<Lock />} title={m.msg} desc={m.next}>
+      <GateShell intro={intro} icon={<Lock />} title={m.msg} desc={m.next}>
         <div className="gate__actions">
           <span className="gate__account">{session.user.email}</span>
           <Button  onClick={() => supabase.auth.signOut()}>로그아웃</Button>
@@ -47,7 +51,7 @@ export default function LoginPanel({ session, role }: { session: Session | null;
   }
 
   return (
-    <GateShell icon={<Lock />} title="로그인하면 사용할 수 있습니다" desc="광고 인사이트와 같은 계정으로 로그인합니다.">
+    <GateShell intro={intro} icon={<Lock />} title="로그인하면 사용할 수 있습니다" desc="광고 인사이트와 같은 계정으로 로그인합니다.">
       <form className="gate__form" onSubmit={login}>
         <label className="gate__field">
           <span>이메일 <em className="req" title="필수 입력">*</em></span>
@@ -129,17 +133,17 @@ export function AccessChecking() {
 }
 
 /** 접속 화면 한 장 — 광고 인사이트 AccessGate 와 같은 틀: 왼쪽 서비스 소개(강조색) + 오른쪽 카드 */
-function GateShell({ icon, title, desc, children }: { icon: React.ReactNode; title: string; desc: string; children?: React.ReactNode }) {
+function GateShell({ intro, icon, title, desc, children }: { intro: ToolIntro; icon: React.ReactNode; title: string; desc: string; children?: React.ReactNode }) {
   return (
     <div className="gate">
       <div className="gate__shell">
         <aside className="gate__brand">
-          <p className="gate__brand-name">Pagefy</p>
-          <p className="gate__brand-lead">상세페이지 PSD 를 쇼핑몰에 붙여넣을 HTML 마크업으로 바꿉니다.</p>
+          <p className="gate__brand-name">{intro.name}</p>
+          <p className="gate__brand-lead">{intro.lead}</p>
           <ul className="gate__brand-points">
             <li><Check className="gate__ico" aria-hidden="true" />관리자가 승인한 계정만 사용</li>
             <li><Check className="gate__ico" aria-hidden="true" />광고 인사이트와 같은 계정</li>
-            <li><Check className="gate__ico" aria-hidden="true" />PSD 는 이 PC 브라우저 안에서만 읽음</li>
+            <li><Check className="gate__ico" aria-hidden="true" />{intro.point}</li>
           </ul>
           <p className="gate__brand-foot">계정·권한 문의는 마케팅팀으로 연락해 주세요.</p>
         </aside>

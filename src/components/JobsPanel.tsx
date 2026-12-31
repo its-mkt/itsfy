@@ -70,7 +70,7 @@ interface Props {
   onPurge: (ids: string[]) => void;
   /**
    * 'recent' = 만들기 화면의 「최근 작업」(최근 5건·거르기/휴지통/더 보기 없음 + 「전체 보기」),
-   * 'page' = 머리말 메뉴 「변환 내역」 화면 (#jobs — 거르기·휴지통·더 보기, 비어 있어도 그린다)
+   * 'page' = 머리말 메뉴 「변환 내역」 화면 (/pagefy/jobs/ — 거르기·휴지통·더 보기, 비어 있어도 그린다)
    */
   mode: 'recent' | 'page';
   /** 'recent' 의 「전체 보기」 — 변환 내역 화면으로 */

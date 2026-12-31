@@ -14,6 +14,9 @@ export interface BudgetInfo {
 /** 상한 대비 몇 % 에서 경고를 띄울지 */
 export const BUDGET_WARN_RATIO = 0.8;
 
+/** 사용 기록의 종류 이름 (관리 화면·실패 알림) */
+export const ACTION_NAME: Record<string, string> = { plan: '구조 계획', section: '섹션 생성', review: '마크업 재검증', 'post-facts': 'Postfy 사실 추출', 'post-main': 'Postfy 본문', 'post-social': 'Postfy SNS·카드', 'post-revise': 'Postfy 섹션 수정' };
+
 export type FeedbackVerdict = 'asis' | 'edited';
 
 /** 「고쳐서 썼어요」일 때 어디를 고쳤는지 (다음 개선 대상을 고르는 데 쓴다) */

@@ -1,6 +1,6 @@
 # Pagefy (`pagefy`)
 
-통이미지 디자인(상세페이지·랜딩·콘텐츠)을 PSD에서 HTML 마크업으로 바꾸는 웹 서비스. 배포 주소 경로는 `/pagefy/`. 구조·실행법은 README.md.
+통이미지 디자인(상세페이지·랜딩·콘텐츠)을 PSD에서 HTML 마크업으로 바꾸는 웹 서비스. 화면 주소는 `/itsfy/<도구>/<메뉴>/` 이고 메뉴 목록은 `shared/pages.ts` 한 곳(2026-12-31, 해시 주소를 쓰지 않는다). 앞 경로는 저장소 이름을 따라가므로 저장소 이름은 README 「화면 주소」 순서대로만 바꾼다. 구조·실행법은 README.md.
 
 - 마크업 규칙 원본은 공유 폴더 `\\192.168.1.254\마케팅팀\A_상세페이지\` 의 세 파일이다 (2026-11-30 나눔): 공통 `pagefy.md` + 고도몰 `pagefy-godo.md`(7-2·7-2-1·7-2-2·7-6) + 오픈마켓 `pagefy-openmarket.md`(7-3·7-3-1·7-3-2·7-4·7-4-1).
   서버가 매 요청마다 읽어 공통 + 판매처 파일 하나를 7절 끼울 자리에 붙여 보낸다 (`core/rules.ts` assembleRules, 절 번호는 나누기 전과 같음). 한 플랫폼에만 해당하는 절은 그 플랫폼 파일에 둔다.
@@ -22,3 +22,6 @@
 - 화면 오류는 `ErrorHelpBox`(문구 풀이 `src/lib/errorHelp.ts`)로 원인·해결 방법을 함께 보여 준다 (사용자 지시 2026-12-30). 새 오류 문구는 「이유. 할 일하세요.」 꼴로 쓰면 자동으로 나뉘고, 영문 원문이 나오는 오류는 `RULES` 에 더한다. PSD 열기 오류는 `src/lib/psd/readError.ts`.
 - 버튼을 나란히 둘 때 주 버튼(실행·저장)은 오른쪽, 취소·보조는 왼쪽 (사용자 지시 2026-12-30). its-ui `ConfirmDialog` 와 같은 순서.
 - 새 PSD 는 올리기 화면 위 확인·설정 창(`DraftDialog`)으로 연다 (사용자 지시 2026-12-30). 작업은 「마크업 만들기」를 누를 때 처음 저장한다(`generate` → `newJob`) — 닫기·「파일 변경」은 이력에 아무것도 남기지 않는다. 이력에서 연 작업은 페이지(`SettingsPanel`) 그대로이고, 칸은 둘이 같은 부품을 쓴다(`compact`).
+- **Postfy** (블로그·SNS 글, 2026-12-30 1단계 = 구축·납품사례, 2026-12-31 2단계 = 로그인·팀 공유 저장): 화면 `postfy/index.html` + `src/postfy/`, 서버 `core/post/api.ts`·`store.ts`(배포 함수 `supabase/functions/postfy` 와 로컬 `server/post.ts` 가 같이 씀), 공용 `shared/post.ts`·`shared/postCheck.ts`·`shared/josa.ts`·`core/post/`, 글쓰기 규칙 `rules/postfy/`(이 저장소가 원본). 기획서 `docs/postfy-plan.md` 는 공개 저장소에 올리지 않는다(.gitignore).
+  Claude 는 글자(JSON)만 쓰고 HTML·표·링크·고정 문구는 `src/postfy/lib/render/` 가 만든다. 고객사 실명은 브라우저에서 `{{고객사}}` 로 바꾼 뒤에만 보내고 저장하지 않는다 — 실명·원자료를 코드·테스트·문서에 넣지 않는다. 글은 표 `postfy_posts` 에 저장해 승인된 사용자가 함께 보고, 저장할 때 읽었던 `updatedAt` 이 다르면 409 (덮어쓰지 않음). 만든 사람·승인·시각은 서버가 정하고 승인은 `/approve` 로만 한다. 실명(C01)이 글·사실 칸·링크·직전 글 어디든 있으면 화면이 저장을 보내지 않고, Claude 에게 보내는 요청(바라는 점·섹션 고칠 내용 포함)은 `PostPage` `guard` 가 막는다 — 새 입력 칸을 만들면 여기에 더한다. 「게시 완료」는 승인한 글에 모든 채널 주소가 있을 때만이고 상태는 `settle`(화면·서버 공용)이 정한다.
+  로그인·CORS·SSE 는 두 함수가 `core/edge.ts` 를, 화면 로그인은 `src/lib/useAccess.ts` 를 같이 쓴다. 반영 순서는 **마이그레이션(`20261231_postfy.sql`) → 함수 `pagefy`·`postfy` → 화면** — 화면이 먼저 나가면 Postfy 가 열리지 않는다.

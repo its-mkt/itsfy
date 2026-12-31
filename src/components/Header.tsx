@@ -1,15 +1,17 @@
 import { useRef } from 'react';
 import { Plus } from 'lucide-react';
-import { Button, StatusBadge, HeaderNav, type StatusLevel } from '@its-mkt/its-ui';
+import { AppBrand, AppHeader, Button, StatusBadge, HeaderNav, useAppShell, type StatusLevel } from '@its-mkt/its-ui';
 import type { HealthInfo } from '../../shared/types';
 import { BUDGET_WARN_RATIO, type BudgetInfo } from '../../shared/ops';
 import { CLOUD } from '../lib/api';
+import { inApp, menuItems } from '../lib/menu';
+import { urlOf } from '../lib/tools';
 import ProfileMenu, { type ProfileUser } from './ProfileMenu';
 import { Tip, TipWrap } from './ui';
 import logo from '../assets/pagefy.svg';
 
 /**
- * 화면 (주소 #jobs · #job · #help · #admin, 없으면 만들기). 옛 주소 #tester 는 변환 이력으로 넘긴다 (2026-11-30 메뉴에서 뺌).
+ * 화면 (주소 /pagefy/jobs/ · job · help · admin, 없으면 만들기 — shared/pages.ts). 옛 주소 #tester 는 변환 이력으로 넘긴다 (2026-11-30 메뉴에서 뺌).
  * job = 목록에서 연 작업 페이지 — 메뉴에 없는 별도 화면이라 어느 메뉴도 켜지지 않는다 (목록은 「변환 내역」 메뉴로)
  */
 export type View = 'work' | 'jobs' | 'job' | 'help' | 'admin';
@@ -39,59 +41,25 @@ interface Props {
 
 export default function Header({ health, error, user, onLogout, onNewPsd, newPsdDisabled, onHome, homeBusy, view, onView, showAdmin, budgetAlert }: Props) {
   const pick = useRef<HTMLInputElement>(null);
+  const { hasSidebar } = useAppShell();
   const rulesLabel = CLOUD ? '규칙: 저장소 사본' : health?.rules.fallback ? '규칙: 로컬 사본' : '규칙: 공유 폴더 원본';
   return (
-    <header className="header">
-      {/* 첫 화면으로 — 새 탭 열기(가운데 클릭 등)는 주소로, 그냥 누르면 새로고침 없이 화면만 바꾼다 */}
-      <Tip content={homeBusy ? '만드는 중에는 첫 화면으로 갈 수 없습니다' : '첫 화면으로'}>
-      <a
-        className={`header__title ${homeBusy ? 'is-busy' : ''}`}
-        href={window.location.pathname}
-        aria-disabled={homeBusy || undefined}
-        onClick={(e) => {
-          if (!onHome || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-          e.preventDefault();
-          onHome();
-        }}
-      >
-        {/* 파비콘과 같은 로고 (its.itket.com icons/pagefy.svg — 보라 네모 + 변환 화살표) */}
-        <img className="header__mark" src={logo} alt="" aria-hidden="true" />
-        {/* 로고 + 이름만 (설명 문구는 뺌 — 2026-11-26 사용자). 무엇을 하는 곳인지는 첫 화면·도움말에 있다 */}
-        <h1>Pagefy</h1>
-      </a>
-      </Tip>
-      {/* 메뉴는 몇 개뿐이라 사이드바 대신 머리 안 탭으로 (결과 미리보기·변환 내역 거르기에 화면 폭을 다 쓰려고) */}
-      {view && onView && (
-        <HeaderNav
-          className="header__nav"
-          aria-label="메뉴"
-          // 작업 페이지(job)는 메뉴에 없는 화면 — 어느 메뉴도 켜지 않는다. 목록은 「변환 내역」 메뉴를 눌러 본다 (2026-11-26 사용자)
-          active={view}
-          items={(
-            [
-              // 메뉴 이름 (2026-11-26 사용자) — 변환 · 변환 이력 · 도움말.
-              // 「쇼핑몰 미리보기」는 메뉴에서 뺐다 (2026-11-30) — 결과 화면의 「에디터 미리보기」 모달과 같은 화면이라. 직접 붙여넣기는 변환 이력 머리의 단추로
-              // 관리자는 관리자만 가끔 쓰는 화면이라 프로필 드롭다운으로 옮겼다 (2026-11-26 사용자)
-              ['work', '변환', ''],
-              ['jobs', '변환 이력', '#jobs'],
-              ['help', '도움말', '#help'],
-            ] as const
-          ).map(([v, label, hash]) => ({
-            key: v,
-            label,
-            href: `${window.location.pathname}${hash}`,
-            onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-              e.preventDefault();
-              // 「변환」은 로고와 같다 (2026-11-27 사용자): 다른 화면이면 변환 화면으로 돌아오고, 변환 화면에서 누르면 첫 화면(PSD 올리기 + 최근 작업).
-              // 만드는 중·읽는 중에는 goHome 이 그대로 둔다
-              if (v === 'work' && onHome) onHome();
-              else onView(v);
-            },
-          }))}
-        />
-      )}
-      <div className="header__status">
+    <AppHeader
+      className="header"
+      // 로고는 사이드바 맨 위에 있다 (2026-12-30 사용자) — 사이드바가 없는 로그인·권한 확인 화면에서만 머리에 둔다
+      brand={
+        hasSidebar ? undefined : (
+          <AppBrand icon={<img src={logo} alt="" />} name={<span role="heading" aria-level={1}>Pagefy</span>} href={urlOf('pagefy')} onClick={onHome && inApp(onHome)} linkProps={{ 'aria-disabled': homeBusy || undefined }} />
+        )
+      }
+      // 화면에는 휴대폰에서만 보인다 (넓은 화면은 사이드바에 켜진 도구 이름이 있다)
+      title={hasSidebar ? 'Pagefy' : undefined}
+      navCentered={false}
+      // 휴대폰에서는 its-ui 가 메뉴를 숨긴다 → 서랍 안 Pagefy 아래에 같은 메뉴 (ToolSidebar).
+      // 작업 페이지(job)는 메뉴에 없는 화면 — 어느 메뉴도 켜지 않는다. 목록은 「변환 이력」 메뉴를 눌러 본다 (2026-11-26 사용자)
+      nav={view && onView && onHome && <HeaderNav aria-label="메뉴" active={view} items={menuItems(onView, onHome)} />}
+      actions={
+        <>
         {error && <StatusBadge level="error" size="sm">{error}</StatusBadge>}
         {/* 담당자에게는 문제가 있을 때만 눈에 띄게. 평소에는 규칙 수정 시각만 흐리게 (모델 등 자세한 값은 마우스를 올리면) */}
         {health?.mock && <StatusBadge level="warn" size="sm">MOCK 모드 (Claude 호출 안 함)</StatusBadge>}
@@ -138,8 +106,9 @@ export default function Header({ health, error, user, onLogout, onNewPsd, newPsd
             admin={showAdmin && onView ? { onOpen: () => onView('admin'), active: view === 'admin', alert: !!budgetAlert } : undefined}
           />
         )}
-      </div>
-    </header>
+        </>
+      }
+    />
   );
 }
 

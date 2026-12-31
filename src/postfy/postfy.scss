@@ -1,0 +1,95 @@
+// Postfy 화면 — 색·여백·글자 크기는 pagefy 토큰 그대로
+@use '../styles/tokens' as *;
+
+.pf {
+  fieldset { margin: 0; border: 0; min-width: 0; }
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: $sp-4; }
+  .panel__title { margin: 0; }
+  .actions { margin: 0; }
+  .its-segmented { justify-self: start; max-width: 100%; }
+  .sel-dd { min-width: 0; }
+  fieldset textarea { min-height: 0; field-sizing: content; } // 글 길이만큼만 (its-ui 기본은 여러 줄 높이)
+}
+.pf-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: $sp-4; align-items: start; }
+.pf-end.actions { justify-content: flex-end; }
+.pf-why { display: inline-flex; align-items: center; gap: $sp-1; margin: 0; color: var(--sub); font-size: $fs-sm; }
+.pf-h3 { margin: $sp-3 0 0; font-size: $fs-md; font-weight: 600; }
+.pf-facts > .its-btn { justify-self: start; }
+.pf-busy { display: inline-flex; align-items: center; gap: $sp-2; }
+.pf-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: $sp-4; align-items: end; .pf-why { padding-bottom: $sp-2; } }
+
+// 가릴 곳 확인
+.pf-redact { display: grid; gap: $sp-3; }
+.pf-marked, .pf-source {
+  max-height: 20rem; margin: 0; padding: $sp-4; overflow: auto;
+  background: var(--tile); font: inherit; font-size: $fs-sm; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.pf-hit {
+  padding: 0 $sp-1; border: 0; background: var(--acc); color: #fff; font-weight: 600;
+  &.is-off { background: none; color: inherit; text-decoration: underline dashed; }
+}
+
+.pf-gone { color: var(--sub); text-decoration: underline dotted; }
+
+// 사실 표
+.pf-row {
+  display: grid; grid-template-columns: 9rem minmax(0, 1fr) 8.5rem 2rem; gap: $sp-3; align-items: start;
+  > * { justify-self: stretch; }
+  > [class*='badge'], > .its-btn { justify-self: start; margin-top: $sp-1; }
+  &--spec { grid-template-columns: 11rem 8rem minmax(0, 1fr) 8.5rem 2rem; }
+  &__name { padding-top: $sp-row; font-size: $fs-sm; font-weight: 500; }
+  &__val { display: grid; gap: $sp-1; }
+  @media (max-width: 860px) {
+    &, &--spec { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: $sp-3; border-bottom: 1px solid var(--line); }
+    > :not(:nth-last-child(-n + 2)) { grid-column: 1 / -1; }
+  }
+}
+.pf-quote { color: var(--sub); font-size: $fs-xs; overflow-wrap: anywhere; }
+
+// 글 고치기
+.pf-section { padding: $sp-4; background: var(--tile); > .sum { color: var(--ink); font-weight: 600; } > .sum-body { gap: $sp-3; } }
+.pf-item {
+  display: grid; grid-template-columns: 14rem minmax(0, 1fr) auto; gap: $sp-2; align-items: start;
+  &.is-plain { grid-template-columns: minmax(0, 1fr) auto; }
+  @media (max-width: 860px) { grid-template-columns: minmax(0, 1fr) auto; > :first-child:not(:nth-last-child(2)) { grid-column: 1 / -1; } }
+}
+.pf-revise { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: $sp-2; @media (max-width: 640px) { grid-template-columns: minmax(0, 1fr); } }
+.pf-card { display: grid; gap: $sp-2; padding: $sp-3; background: var(--tile); font-size: $fs-sm; }
+.pf-img { display: grid; grid-template-columns: 9rem minmax(0, 2fr) minmax(0, 1fr) auto; gap: $sp-2; @media (max-width: 860px) { grid-template-columns: minmax(0, 1fr) auto; > :nth-child(-n + 2) { grid-column: 1 / -1; } } }
+.pf .sum-body:not([hidden]) { display: grid; gap: $sp-4; padding-top: $sp-3; }
+
+// 점검
+.pf-name { display: grid; grid-template-columns: minmax(0, 24rem) auto; justify-content: start; gap: $sp-3; align-items: center; }
+.pf-finds {
+  display: grid; gap: $sp-row; margin: 0; padding: 0; list-style: none;
+  li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: $sp-3; align-items: start; padding: $sp-3; background: var(--tile); font-size: $fs-sm; }
+  q { color: var(--err); overflow-wrap: anywhere; }
+}
+
+// 채널별 복사
+.pf-title { margin: 0; font-size: $fs-lg; font-weight: 600; }
+.pf-frame { width: 100%; height: 40rem; border: 1px solid var(--line); background: #fff; }
+.pf-guide { margin: 0; padding-left: 1.25rem; list-style: decimal; color: var(--sub); font-size: $fs-sm; }
+.pf-text {
+  background: var(--tile);
+  &__head { display: flex; align-items: center; justify-content: space-between; gap: $sp-3; padding: $sp-3 $sp-4 0; font-size: $fs-sm; }
+  pre { margin: 0; padding: $sp-3 $sp-4 $sp-4; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+
+// 글 목록
+.pf-list {
+  display: grid; gap: $sp-row; margin: 0; padding: 0; list-style: none;
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: $sp-3; align-items: center; padding: $sp-3 $sp-4; background: var(--tile); }
+  li > div { display: grid; gap: $sp-1; }
+  a { display: grid; gap: $sp-1; color: inherit; text-decoration: none; &:hover b { text-decoration: underline; } }
+  small { color: var(--sub); font-size: $fs-xs; }
+}
+.pf-filter { display: grid; grid-template-columns: auto minmax(0, 1fr) 9rem 10rem; gap: $sp-3; align-items: center; @media (max-width: 860px) { grid-template-columns: repeat(2, minmax(0, 1fr)); > :nth-child(-n + 2) { grid-column: 1 / -1; } } }
+
+// 사진 올리기
+.pf-upload { display: grid; gap: $sp-3; .pf-why { overflow-wrap: anywhere; } }
+.pf-photos {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); gap: $sp-3; margin: 0; padding: 0; list-style: none;
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: $sp-2; align-items: center; padding: $sp-2; background: var(--tile); }
+  img { grid-column: 1 / -1; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+}

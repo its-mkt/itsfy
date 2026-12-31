@@ -4,7 +4,7 @@
 // - 실패 알림: PAGEFY_NOTIFY_URL(광고 인사이트 Apps Script 웹앱)로 보낸다. 같은 종류는 1시간에 한 번만
 // 표 정의: supabase/migrations/20261124_pagefy_ops.sql (RLS 켬·정책 없음 → service_role 로만 읽고 씀)
 import type { StreamEvent } from '../shared/types.ts';
-import { type AdminSettingsRequest, type AdminStats, type BudgetInfo, type FeedbackRequest, FEEDBACK_AREAS, budgetOf, monthKST, monthStartISO, nextMonth } from '../shared/ops.ts';
+import { type AdminSettingsRequest, type AdminStats, type BudgetInfo, type FeedbackRequest, ACTION_NAME, FEEDBACK_AREAS, budgetOf, monthKST, monthStartISO, nextMonth } from '../shared/ops.ts';
 
 export interface OpsConfig {
   /** Supabase 프로젝트 주소 (SUPABASE_URL) */
@@ -93,7 +93,7 @@ export async function saveSettings(cfg: OpsConfig, req: AdminSettingsRequest, by
 
 export interface RunInfo {
   email: string;
-  action: 'plan' | 'section' | 'review';
+  action: 'plan' | 'section' | 'review' | 'post-facts' | 'post-main' | 'post-social' | 'post-revise';
   product?: string;
   channel?: string;
 }
@@ -180,10 +180,10 @@ async function notifyFailure(cfg: OpsConfig, row: { email: string; action: strin
         action: 'pagefyNotify',
         secret: cfg.notifySecret ?? '',
         to: cfg.notifyTo,
-        subject: `[Pagefy] ${row.action === 'review' ? '재검증' : '생성'} 실패 — ${KIND[kind] ?? kind}`,
+        subject: `[${row.action.startsWith('post-') ? 'Postfy' : 'Pagefy'}] ${row.action === 'review' ? '재검증' : '생성'} 실패 — ${KIND[kind] ?? kind}`,
         body: [
           `누가: ${row.email}`,
-          `무엇: ${row.action === 'plan' ? '구조 계획' : row.action === 'review' ? '마크업 재검증' : '섹션 생성'}${row.product ? ` · ${row.product}` : ''}`,
+          `무엇: ${ACTION_NAME[row.action] ?? row.action}${row.product ? ` · ${row.product}` : ''}`,
           `걸린 시간: ${Math.round(row.duration_ms / 1000)}초`,
           `오류: ${row.error ?? '(내용 없음)'}`,
           '',

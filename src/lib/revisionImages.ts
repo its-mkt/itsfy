@@ -17,7 +17,7 @@ export function fitSize(w: number, h: number, max = REVISION_IMAGE_MAX_PX): { w:
   return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) };
 }
 
-const toBase64 = async (b: Blob) => {
+export const toBase64 = async (b: Blob) => {
   const bytes = new Uint8Array(await b.arrayBuffer());
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

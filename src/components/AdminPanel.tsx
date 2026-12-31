@@ -1,9 +1,9 @@
-// 관리 화면 (주소 #admin, 광고 인사이트 역할 admin 만) — 이번 달 비용·월 상한, 사용·실패 기록
+// 관리 화면 (주소 /pagefy/admin/, 광고 인사이트 역할 admin 만) — 이번 달 비용·월 상한, 사용·실패 기록
 // 숫자는 함수가 DB(pagefy_runs·settings)에서 모은다 (core/ops.ts). 로컬은 MOCK=1 일 때 예시 숫자
 import { useCallback, useEffect, useState } from 'react';
 import { Button, TextInput, StatusBadge } from '@its-mkt/its-ui';
 import ErrorHelpBox from './ErrorHelpBox';
-import { type AdminStats, BUDGET_WARN_RATIO, monthKST, nextMonth } from '../../shared/ops';
+import { type AdminStats, ACTION_NAME, BUDGET_WARN_RATIO, monthKST, nextMonth } from '../../shared/ops';
 import { fetchAdminStats, saveAdminSettings } from '../lib/api';
 import { when } from '../lib/time';
 
@@ -221,7 +221,7 @@ export default function AdminPanel({ onChanged }: { onChanged?: () => void }) {
                     <span className="admin__when">{when(f.at)}</span>
                     <StatusBadge level="error" size="sm">{KIND[f.kind ?? 'other'] ?? f.kind}</StatusBadge>
                     <span>
-                      <b>{f.product || '(제품명 없음)'}</b> · {f.email} · {f.action === 'plan' ? '구조 계획' : f.action === 'review' ? '마크업 재검증' : '섹션'}
+                      <b>{f.product || '(제품명 없음)'}</b> · {f.email} · {ACTION_NAME[f.action] ?? f.action}
                       {f.durationMs ? ` · ${Math.round(f.durationMs / 1000)}초` : ''}
                       <small>{f.error}</small>
                     </span>

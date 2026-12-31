@@ -10,12 +10,16 @@ export interface RunConfig {
   maxTokens: number;
   /** 이 시간이 지나면 끊고 알린다 (Supabase 무료 함수 150초 제한 대비). 0 이면 제한 없음 */
   timeLimitMs: number;
+  /** 구조화 출력(JSON 스키마)으로 받기 — Postfy (core/post). 없으면 글자 그대로 */
+  format?: Anthropic.Beta.BetaJSONOutputFormat;
 }
 
 // USD / 1M 토큰 (입력, 출력, 캐시 읽기). 캐시 쓰기 = 입력 × 1.25
 const PRICE: Record<string, [number, number, number]> = {
   'claude-opus-5-5': [4, 20, 0.2],
+  'claude-opus-5-6': [4, 20, 0.2],
   'claude-sonnet-5-5': [2, 10, 0.1],
+  'claude-sonnet-5-6': [2, 10, 0.1],
   'claude-fable-5-2': [8, 40, 0.2],
   'claude-haiku-5-5': [0.1, 0.5, 0.01],
 };
@@ -80,7 +84,7 @@ export async function runClaude(
         model: cfg.model,
         max_tokens: cfg.maxTokens,
         thinking: { type: 'adaptive', display: 'summarized' },
-        output_config: { effort: cfg.effort },
+        output_config: { effort: cfg.effort, ...(cfg.format ? { format: cfg.format } : {}) },
         // 안전 분류기가 거절하면 서버가 다른 모델로 자동 재시도 (거절 범주별 기본 경로)
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
