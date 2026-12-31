@@ -10,6 +10,7 @@
 | 화면 | GitHub `its-mkt/itsfy` → Pages (`main` push 하면 1~2분 뒤 반영) | 담당자 |
 | 생성 서버 | Supabase 프로젝트 `ad-insight DB`(tqxljgmygvanysqnhiar) 함수 `pagefy` | 담당자 |
 | 마크업 규칙 원본 | `\\192.168.1.254\마케팅팀\A_상세페이지\` 공통 `pagefy.md` · 고도몰 `pagefy-godo.md` · 오픈마켓 `pagefy-openmarket.md` (2026-11-30 나눔) | 담당자·부담당자 |
+| 글쓰기 규칙 원본 (Postfy) | `\\192.168.1.254\마케팅팀\B_게시판\postfy\` 공통 `common.md` + 글 종류별 파일 9개, 고치는 법은 같은 폴더 `읽어보기.txt` (2026-12-31) | 담당자·부담당자 |
 | 로그인·권한 | 광고 인사이트 계정 (역할 admin·manager·member 만 생성 가능, admin 은 「관리」 화면도) | 광고 인사이트 관리자 |
 | 운영 기록 | DB 표 `pagefy_runs`(생성 기록) · `pagefy_feedback`(결과 평가 — 2026-11-24 화면에서 평가 막대를 빼서 더 쌓이지 않음) · `pagefy_settings`(월 상한) | 함수가 씀 |
 | 이미지 서버 | 고도몰 FTP — 함수 비밀값 `PAGEFY_FTP_*` | 담당자 |
@@ -50,6 +51,17 @@ yarn build:function                    # core/·shared/ 를 함수 폴더로 복
 # → supabase/functions/pagefy 를 Supabase 프로젝트 ad-insight DB 에 함수 pagefy 로 배포 (verify_jwt 끔)
 yarn sync:rules                        # 규칙 원본을 고쳤으면 → rules/ 커밋·push (함수가 10분 안에 다시 읽음)
 ```
+
+`sync:rules` 는 Pagefy·Postfy 규칙을 함께 옮긴다. Postfy 파일에 「✖ 옮기지 않았습니다」가 나오면 적힌 이유(섹션 이름을 지움, 글자 깨짐 등)를 원본에서 고치고 다시 실행한다.
+
+### Postfy 에서 바꾸고 싶은 것과 고칠 곳
+
+| 바꾸고 싶은 것 | 고칠 곳 | 반영 |
+|---|---|---|
+| 말투·구성·금지 표현·해시태그 규칙 | 공유 폴더 `B_게시판\postfy\*.md` | `yarn sync:rules` → 커밋·push, 10분 이내 |
+| 뽑을 값·섹션·올릴 곳·올리는 순서·입력 칸 안내 | `shared/post.ts` `POST_TYPES` | 화면 + 함수 `postfy` 배포 |
+| 블로그 하단 링크·아이콘, 고정 문구 | `src/postfy/lib/render/style.ts` · `blog.ts` | 화면 배포 |
+| 글 종류 추가 | `POST_TYPES`·`GROUPS` + 공유 폴더에 `<종류>.md` | 화면 + 함수 배포 (DB 허용 목록도 확인) |
 
 화면은 `main` 에 머지하면 GitHub Actions 가 Pages 로 올린다.
 

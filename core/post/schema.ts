@@ -7,8 +7,6 @@ const arr = (items: S): S => ({ type: 'array', items });
 const str: S = { type: 'string' };
 const strNull: S = { type: ['string', 'null'] };
 
-export const jsonFormat = (schema: S) => ({ type: 'json_schema' as const, schema });
-
 export const factsSchema = (type: ReadyType) =>
   obj({
     productCategory: { type: 'string', enum: CATEGORIES },
@@ -18,16 +16,20 @@ export const factsSchema = (type: ReadyType) =>
     conflicts: arr(str),
   });
 
-const section = (ids: string[]) =>
+/** 비교표 — 없으면 null */
+const table: S = { anyOf: [{ type: 'null' }, obj({ headers: arr(str), rows: arr(arr(str)) })] };
+const section = (ids: string[], withTable: boolean) =>
   obj({
     id: { type: 'string', enum: ids },
     heading: str,
     paragraphs: arr(str),
     items: arr(obj({ label: str, text: str })),
+    ...(withTable ? { table } : {}),
   });
-export const sectionSchema = (id: string) => section([id]);
+export const sectionSchema = (id: string, withTable = false) => section([id], withTable);
 
 export const mainSchema = (type: ReadyType) =>
-  obj({ titleItket: str, titleBlog: str, summary: str, greeting: str, sections: arr(section(claudeSections(type).map((s) => s.id))), closing: str, hashtags: arr(str) });
+  obj({ titleItket: str, titleBlog: str, summary: str, greeting: str, sections: arr(section(claudeSections(type).map((s) => s.id), claudeSections(type).some((s) => s.table))), closing: str, hashtags: arr(str) });
 
-export const socialSchema = () => obj({ instagram: str, facebook: str, story: str, cards: arr(obj({ role: str, title: str, lines: arr(str) })), noticeHeadline: str, noticeKeyword: str });
+/** sns = 인스타그램·페이스북·카드 문구도 쓸지. 자료실 요약(digest)은 기술자료만 */
+export const socialSchema = (type: ReadyType, sns: boolean) => obj({ ...(sns ? { instagram: str, facebook: str, cards: arr(obj({ role: str, title: str, lines: arr(str) })) } : {}), ...(POST_TYPES[type].itket === 'digest' ? { digest: arr(str) } : {}), story: str, noticeHeadline: str, noticeKeyword: str });

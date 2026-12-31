@@ -1,4 +1,4 @@
-# itsfy — 사내 변환 도구 모음 (Pagefy · Postfy)
+# itsfy — 사내 변환 도구 모음 (Pagefy · Postfy · Notefy)
 
 > 상위 이름은 itsfy, 도구 이름은 Pagefy·Postfy 그대로다. DB 프로젝트·표·함수 이름은 바꾸지 않는다.
 
@@ -10,6 +10,7 @@
 |---|---|---|
 | Pagefy | `/itsfy/pagefy/` | `jobs/` 변환 이력 · `job/?markup=…` 작업 · `help/` · `admin/` |
 | Postfy | `/itsfy/postfy/` | `list/` 글 목록 · `post/?id=…` 글 · `help/` |
+| Notefy | `/itsfy/notefy/` | `list/` 문서 목록 · `note/?id=…` 문서 · `help/` |
 
 - `/itsfy/` 와 옛 메뉴 주소(`#jobs` 등)는 새 주소로 넘어간다. 개발 서버는 앞 경로 없이 `localhost:4000/pagefy/` · `/postfy/`.
 - 앞 경로 `/itsfy/` 는 **저장소 이름**에서 나온다 (배포가 저장소 이름을 받아 빌드 — `deploy.yml` `PAGES_BASE`). 저장소 이름을 바꾸면 주소가 바뀌므로 바꾸지 않는다.
@@ -56,7 +57,7 @@ yarn dev                  # 화면 http://localhost:4000  (로컬 API 서버 110
 | 무엇 | 어떻게 | 반영 |
 |---|---|---|
 | 화면 | `main` 에 push → GitHub Actions 가 빌드해 Pages 로 (`.github/workflows/deploy.yml`) | 1~2분 |
-| 규칙 | 공유 폴더 원본 수정 → `yarn sync:rules` → `rules/` 커밋·push. 함수가 GitHub 사본을 10분마다 다시 읽음 | 10분 이내 |
+| 규칙 | 공유 폴더 원본 수정(Pagefy `A_상세페이지\pagefy*.md` · Postfy `B_게시판\postfy\*.md`) → `yarn sync:rules` → `rules/` 커밋·push. 함수가 GitHub 사본을 10분마다 다시 읽음 | 10분 이내 |
 | 생성 서버 | `yarn build:function` → `supabase/functions/pagefy` 를 Supabase 프로젝트 `ad-insight DB` 에 함수 `pagefy` 로 배포 (JWT 검사 끔 — 함수가 직접 권한 확인) | 즉시 |
 | Claude API 키 | Supabase 대시보드 → Edge Functions → Secrets → `ANTHROPIC_API_KEY` (저장소·채팅에 적지 않음) | 즉시 |
 
@@ -117,7 +118,9 @@ core/              생성 공용 코드 (로컬 서버·Supabase 함수가 같�
   validate.ts      요청 검사
 supabase/functions/pagefy/  배포 생성 서버 (index.ts·deno.json. core/·shared/ 는 build:function 이 복사)
 server/            로컬 API 서버 (/api/health·plan·section, MOCK=1 예시 결과, 규칙은 공유 폴더에서 바로 읽음)
-src/postfy/        Postfy 화면 (블로그·SNS 글, postfy/index.html) — 서버 처리 core/post/api.ts·저장 core/post/store.ts (배포 = Supabase 함수 postfy, 로컬 = server/post.ts + .tmp/postfy.json), 규칙 rules/postfy/
+src/postfy/        Postfy 화면 (블로그·SNS 글, postfy/index.html) — 서버 처리 core/post/api.ts·저장 core/post/store.ts (배포 = Supabase 함수 postfy, 로컬 = server/post.ts + .tmp/postfy.json), 규칙 원본은 공유 폴더 B_게시판\postfy (사본 rules/postfy/, 점검 core/post/ruleFiles.ts)
+src/Root.tsx       도구 틀 — 세 도구를 새로고침 없이 바꾸고, 하던 일이 있는 도구는 숨긴 채 남긴다 (lib/toolShell.tsx)
+src/notefy/        Notefy 화면 (녹음 → 문서, notefy/index.html) — 받아쓰기는 브라우저 안(lib/whisper.worker.ts), 문서는 IndexedDB. 회의 보고서 양식·검토는 core/note/report.ts + lib/reportOut.ts, 이너서클 회의록은 lib/circleOut.ts. 정리 서버 core/note/ (배포 = Supabase 함수 notefy, 로컬 = server/note.ts)
 src/lib/psd/       PSD 읽기 (ag-psd, 웹 워커): extract 값 추출 · composite/effects 글자 뺀 배경 합성 · worker 타일·자르기
 src/lib/api.ts     생성 요청 (배포 = Supabase 함수 + 로그인 토큰, 개발 = /api)
 src/lib/supabase.ts 광고 인사이트와 같은 Supabase·권한 확인

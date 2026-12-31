@@ -50,7 +50,7 @@ describe('사실', () => {
     expect(r.conflicts).toEqual(['수량: 3대 / 4대']);
   });
   it('요청 검사', () => {
-    expect(validateFactsRequest({ type: 'tech' as never, sourceText: SRC })).toContain('유형');
+    expect(validateFactsRequest({ type: 'zzz' as never, sourceText: SRC })).toContain('유형');
     expect(validateFactsRequest({ type: 'case', sourceText: '짧음' })).toContain('짧습니다');
     expect(validateFactsRequest({ type: 'case', sourceText: 'a'.repeat(40_001) })).toContain('깁니다');
     expect(validateWriteRequest({ part: 'main', type: 'case', facts: { ...factsOf('case'), conflicts: ['x'] } })).toContain('서로 다른 값');
@@ -181,7 +181,7 @@ describe('자동 점검', () => {
     const p = make();
     const facts = p.facts!;
     expect(where(p)).toEqual([]);
-    expect(where({ ...p, facts: { ...facts, facts: facts.facts.map((x, i) => (i === 3 ? { ...x, value: '(주)가나다엠 설계' } : x)) } })).toEqual(['사실 「구축 목적」']);
+    expect(where({ ...p, facts: { ...facts, facts: facts.facts.map((x, i) => (i === 3 ? { ...x, value: '(주)가나다엠 설계' } : x)) } })).toEqual(['뽑은 값 「구축 목적」']);
     expect(where({ ...p, facts: { ...facts, specs: [{ ...facts.specs[0], group: '가나다엠' }] } })).toHaveLength(1);
     expect(where({ ...p, facts: { ...facts, steps: [{ ...facts.steps[0], detail: '가나 다엠 방문' }] } })).toHaveLength(1);
     expect(where({ ...p, published: { blog: { url: `https://a.com/${encodeURIComponent('가나다엠')}`, at: '' } } })).toEqual(['게시한 주소']);

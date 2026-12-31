@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ImageOff } from 'lucide-react';
 import { Field, TextInput, Textarea } from '@its-mkt/its-ui';
-import type { Post } from '../../../shared/post';
+import { type Post, type TypeDef } from '../../../shared/post';
 import { httpsOk } from '../../../shared/postCheck';
 import { parsePaths, withRole } from '../lib/imagePath';
 import type { Role } from '../lib/photos';
 
+/** 바꾸지 못한 글자가 남은 칸 */
+export type BadSlot = Role | 'more';
 export type ImageValue = Pick<Post, 'images' | 'links'>;
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -64,14 +66,32 @@ function Thumb({ url, name }: { url: string; name: string }) {
   );
 }
 
-/** 경로 3칸 + 링크 2칸 — 새 글과 글 고치기가 같이 쓴다. onBad = 그 칸에 바꾸지 못한 경로가 남아 있는지 */
-export default function ImageFields({ value, product, autoLink, onChange, onBad }: { value: ImageValue; product: string | null; /** 제품 링크를 비워 두면 저절로 채워지는 화면인지 */ autoLink?: boolean; onChange: (v: Partial<ImageValue>) => void; onBad?: (role: Role, bad: boolean) => void }) {
+type More = NonNullable<Post['links']['more']>;
+const moreText = (l: More) => l.map((x) => `${x.label} ${x.url}`).join('\n');
+const parseMore = (t: string): { list: More; bad: boolean } => {
+  const list = t.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => { const url = /https?:\/\/\S+$/.exec(x)?.[0] ?? ''; return { label: x.slice(0, x.length - url.length).replace(/[\s|:]+$/, ''), url }; });
+  return { list: list.filter((x) => x.label && httpsOk(x.url)), bad: list.some((x) => !x.label || !httpsOk(x.url)) };
+};
+/** 함께 걸 글 — 한 줄에 「글 이름 주소」 */
+function MoreField({ list, onList, onBad }: { list: More; onList: (l: More) => void; onBad?: (bad: boolean) => void }) {
+  const [draft, setDraft] = useState(moreText(list));
+  const mine = moreText(parseMore(draft).list) === moreText(list);
+  const { bad } = parseMore(draft);
+  return (
+    <Field label="관련 글 링크" hint="시리즈나 함께 볼 글. 한 줄에 하나씩 「글 이름 주소」로 넣으세요" error={mine && bad ? '글 이름과 https:// 주소를 한 줄에 함께 넣으세요.' : undefined}>
+      <Textarea rows={2} spellCheck={false} placeholder="예: NAS 백업 설정 방법 https://blog.naver.com/…" value={mine ? draft : moreText(list)} onChange={(e) => { setDraft(e.target.value); const r = parseMore(e.target.value); onList(r.list); onBad?.(r.bad); }} />
+    </Field>
+  );
+}
+
+/** 유형에 맞는 사진 경로·링크 칸 — 새 글과 점검·복사가 같이 쓴다. onBad = 그 칸에 바꾸지 못한 글자가 남아 있는지 */
+export default function ImageFields({ def, value, product, autoLink, onChange, onBad }: { def: TypeDef; value: ImageValue; product: string | null; /** 제품 링크를 비워 두면 저절로 채워지는 화면인지 */ autoLink?: boolean; onChange: (v: Partial<ImageValue>) => void; onBad?: (role: BadSlot, bad: boolean) => void }) {
   const of = (r: Role) => value.images.filter((x) => x.role === r).map((x) => x.url);
   const slot = (role: Role) => ({
     onUrls: (u: string[]) => onChange({ images: withRole(value.images, role, u, product) }),
     onBad: (bad: boolean) => onBad?.(role, bad),
   });
-  const link = (key: keyof Post['links'], label: string, hint: string) => {
+  const link = (key: 'product' | 'estimate', label: string, hint: string) => {
     const u = value.links[key];
     return (
       <Field label={label} hint={hint} error={u && !httpsOk(u) ? 'https:// 로 시작하는 주소를 넣으세요.' : undefined}>
@@ -79,17 +99,19 @@ export default function ImageFields({ value, product, autoLink, onChange, onBad 
       </Field>
     );
   };
+  const has = (r: Role) => def.images.includes(r);
   return (
     <>
-      <div className="pf-cols">
+      {(has('thumb') || has('product')) && <div className="pf-cols">
         <PathField label="썸네일" hint="게시판 목록에 나오는 그림 1장" urls={of('thumb').slice(0, 1)} {...slot('thumb')} />
-        <PathField label="제품 이미지" hint="제품 사진 1장. 누르면 제품 페이지로 갑니다" urls={of('product').slice(0, 1)} {...slot('product')} />
-      </div>
-      <PathField multi label="현장 이미지" hint="여러 장이면 한 줄에 하나씩 넣으세요. 적은 순서대로 나옵니다" urls={of('photo')} {...slot('photo')} />
-      <div className="pf-cols">
-        {link('product', '제품 보러 가기 링크', autoLink ? '비워 두면 아이티켓 제품 검색 주소를 넣습니다' : '아이티켓 제품 페이지 주소')}
-        {link('estimate', '견적문의 링크', '기본 주소가 들어 있습니다')}
-      </div>
+        {has('product') && <PathField label="제품 이미지" hint="제품 사진 1장. 누르면 제품 페이지로 갑니다" urls={of('product').slice(0, 1)} {...slot('product')} />}
+      </div>}
+      {has('photo') && <PathField multi label="현장 이미지" hint="여러 장이면 한 줄에 하나씩 넣으세요. 적은 순서대로 나옵니다" urls={of('photo')} {...slot('photo')} />}
+      {(def.link || def.footer) && <div className="pf-cols">
+        {def.link && link('product', def.link.label, def.link.auto && autoLink ? '비워 두면 아이티켓 제품 검색 주소를 넣습니다' : def.link.hint)}
+        {def.footer && link('estimate', '견적문의 링크', '기본 주소가 들어 있습니다')}
+      </div>}
+      {!def.customer && <MoreField list={value.links.more ?? []} onList={(more) => onChange({ links: { ...value.links, more } })} onBad={(bad) => onBad?.('more', bad)} />}
     </>
   );
 }

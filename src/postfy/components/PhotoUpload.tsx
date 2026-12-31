@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Trash2, Undo2, Upload } from 'lucide-react';
 import { Button, Spinner } from '@its-mkt/its-ui';
-import { type Post, type PostImage, productOf } from '../../../shared/post';
+import { type Post, type PostImage, POST_TYPES, subjectOf } from '../../../shared/post';
 import ErrorHelpBox from '../../components/ErrorHelpBox';
 import Select from '../../components/Select';
 import { CheckField } from '../../components/ui';
@@ -13,7 +13,7 @@ export const ROLES: { value: Role; label: string }[] = [{ value: 'thumb', label:
 interface Picked { id: string; file: File; url: string; role: Role }
 
 /** 사진 고르기 → 쓰임·개인정보 확인 → 이미지 서버에 올리기 */
-export default function PhotoUpload({ post, disabled, onImages }: { post: Post; disabled?: boolean; onImages: (f: (l: PostImage[]) => PostImage[]) => void }) {
+export default function PhotoUpload({ post, disabled, onUploading, onImages }: { post: Post; disabled?: boolean; /** 올리거나 지우는 중 — 다른 도구로 가도 이어서 한다 */ onUploading: (b: boolean) => void; onImages: (f: (l: PostImage[]) => PostImage[]) => void }) {
   const [list, setList] = useState<Picked[]>([]);
   const [safe, setSafe] = useState(false);
   const [busy, setBusy] = useState('');
@@ -30,6 +30,11 @@ export default function PhotoUpload({ post, disabled, onImages }: { post: Post; 
     };
   }, []);
 
+  useEffect(() => {
+    onUploading(!!busy);
+    return () => onUploading(false);
+  }, [!!busy, onUploading]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const add = (files: File[]) => {
     const imgs = files.filter((f) => f.type.startsWith('image/'));
     setError(imgs.length < files.length ? '이미지 파일만 올릴 수 있습니다. JPG·PNG·WEBP 파일을 고르세요.' : '');
@@ -38,7 +43,7 @@ export default function PhotoUpload({ post, disabled, onImages }: { post: Post; 
     const next = imgs.map((file) => {
       const url = URL.createObjectURL(file);
       urls.current.add(url);
-      const role: Role = thumb ? 'photo' : 'thumb';
+      const role: Role = thumb && POST_TYPES[post.type].images.includes('photo') ? 'photo' : 'thumb';
       thumb = true;
       return { id: crypto.randomUUID(), file, url, role };
     });
@@ -59,7 +64,7 @@ export default function PhotoUpload({ post, disabled, onImages }: { post: Post; 
   const upload = () =>
     work(async (signal) => {
       const up = await uploadPhotos(targetOf(post), list, setBusy, signal);
-      const product = productOf(post.facts);
+      const product = subjectOf(post.facts) || null;
       onImages((l) => up.urls.reduce((a, url, i) => [...a, { url, role: list[i].role, alt: altFor(product, list[i].role, a) }], l));
       setLast(up);
       setList([]);
@@ -89,7 +94,7 @@ export default function PhotoUpload({ post, disabled, onImages }: { post: Post; 
             {list.map((x) => (
               <li key={x.id}>
                 <img src={x.url} alt={`고른 사진 ${x.file.name}`} />
-                <Select aria-label={`${x.file.name} 쓰임`} value={x.role} disabled={off} onChange={(role) => setList((l) => l.map((y) => (y.id === x.id ? { ...y, role } : y)))} options={ROLES} />
+                <Select aria-label={`${x.file.name} 쓰임`} value={x.role} disabled={off} onChange={(role) => setList((l) => l.map((y) => (y.id === x.id ? { ...y, role } : y)))} options={ROLES.filter((r) => POST_TYPES[post.type].images.includes(r.value))} />
                 <Button size="sm" iconOnly icon={Trash2} disabled={off} aria-label={`${x.file.name} 빼기`} onClick={() => setList((l) => l.filter((y) => y.id !== x.id))} />
               </li>
             ))}

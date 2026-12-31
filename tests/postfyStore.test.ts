@@ -83,7 +83,7 @@ describe('저장', () => {
   });
   it('잘못된 값은 저장하지 않는다', async () => {
     const p = blank();
-    for (const bad of [{ label: '' }, { label: 'x'.repeat(121) }, { type: 'promo' }, { status: 'toString' }, { images: null }, { main: { a: 1 } }, { sourceText: 'x'.repeat(40_001) }, { id: '1' }]) expect((await call('POST', 'posts', { post: { ...p, ...bad } })).status, JSON.stringify(bad).slice(0, 40)).toBe(400);
+    for (const bad of [{ label: '' }, { label: 'x'.repeat(121) }, { type: 'zzz' }, { brand: 'x' }, { channels: ['x'] }, { links: { product: '', estimate: '', more: [1] } }, { status: 'toString' }, { images: null }, { main: { a: 1 } }, { sourceText: 'x'.repeat(40_001) }, { id: '1' }]) expect((await call('POST', 'posts', { post: { ...p, ...bad } })).status, JSON.stringify(bad).slice(0, 40)).toBe(400);
     expect((await call('POST', 'posts', {})).status).toBe(400);
   });
   it('DB 가 못 받는 글자를 뺀다', async () => {

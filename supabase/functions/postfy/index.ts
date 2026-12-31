@@ -36,7 +36,8 @@ const rules = async (type: ReadyType): Promise<PostRules> => {
 };
 const rulesAt = () =>
   fetch('https://api.github.com/repos/its-mkt/itsfy/commits?path=rules/postfy&per_page=1', { headers: { 'User-Agent': 'pagefy' }, signal: AbortSignal.timeout(5_000) })
-    .then(async (c) => ((await c.json()) as { commit?: { committer?: { date?: string } } }[])[0]?.commit?.committer?.date ?? null);
+    .then(async (c) => ((await c.json()) as { commit?: { committer?: { date?: string } } }[])[0]?.commit?.committer?.date ?? null)
+    .then((at) => ({ at, copies: [] as string[] }));
 
 let client: Anthropic | null = null;
 

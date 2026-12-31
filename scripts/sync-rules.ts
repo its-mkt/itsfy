@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { POST_RULES_DIR, POST_RULE_NAMES, cleanRule, ruleProblems } from '../core/post/ruleFiles.ts';
 import { RULE_FILES } from '../core/rules.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,6 +22,26 @@ for (const name of FILES) {
   } catch {
     if (fs.existsSync(copy)) console.warn(`⚠ 공유 폴더에서 ${name} 을 읽지 못해 저장소 사본을 그대로 둡니다: ${copy}`);
     else console.warn(`⚠ ${name} 이 원본에도 사본에도 없습니다`);
+  }
+}
+// Postfy 글쓰기 규칙 — 원본은 B_게시판\postfy\. 깨진 파일은 옮기지 않는다 (배포 서비스는 전 내용을 그대로 쓴다)
+const POST_DIR = process.env.POSTFY_RULES_DIR || POST_RULES_DIR;
+for (const name of POST_RULE_NAMES) {
+  const copy = path.join(ROOT, 'rules', 'postfy', `${name}.md`);
+  let text: string;
+  try {
+    text = fs.readFileSync(path.join(POST_DIR, `${name}.md`), 'utf8');
+  } catch {
+    console.warn(`⚠ 공유 폴더에서 postfy/${name}.md 를 읽지 못해 저장소 사본을 그대로 둡니다`);
+    continue;
+  }
+  const bad = ruleProblems(name, text);
+  if (bad.length) {
+    console.error(`✖ postfy/${name}.md 는 옮기지 않았습니다 — ${bad.join(' ')}`);
+    process.exitCode = 1;
+  } else if (cleanRule(text) !== (fs.existsSync(copy) ? cleanRule(fs.readFileSync(copy, 'utf8')) : '')) {
+    fs.writeFileSync(copy, cleanRule(text));
+    console.log(`원본에서 복사: postfy/${name}.md (바뀜)`);
   }
 }
 console.log('커밋·push 하면 배포 서비스에 반영 (10분 이내)');

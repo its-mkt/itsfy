@@ -1,8 +1,17 @@
 // 글의 모양 값·고정 문구는 여기 한 곳에만 (디자인이 정해지면 이 파일만 바꾼다) — 값은 지금 올라가 있는 아이티켓 구축사례 글에서 가져왔다
 
+import { type Color, type Size, mapStyle } from '../../../../shared/richText';
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-/** 줄바꿈은 <br> 로 */
-export const escBr = (s: string) => esc(s.trim()).replace(/\s*\n\s*/g, '<br>');
+/** 고칠 때 붙인 서식의 모양 */
+export const COLOR: Record<Color, string> = { red: '#dc2626', blue: '#1d63ed', green: '#15803d', gray: '#64748b' };
+export const SIZE: Record<Size, string> = { big: '20px', small: '14px' };
+const styleTag = (n: string, url: string, close: boolean) => {
+  if (/^[bius]$/.test(n)) return close ? `</${n}>` : `<${n}>`;
+  if (n === 'a') return close ? '</a>' : `<a href="${esc(url)}" target="_blank" style="color:#1d63ed; text-decoration:underline;">`;
+  return close ? '</span>' : `<span style="${n in SIZE ? `font-size:${SIZE[n as Size]}` : `color:${COLOR[n as Color]}`};">`;
+};
+/** 줄바꿈은 <br> 로, 화면에서 붙인 서식(shared/richText.ts)은 태그로. 다른 태그는 글자로 남는다 */
+export const escBr = (s: string) => mapStyle(s.trim(), esc, styleTag).replace(/\s*\n\s*/g, '<br>');
 /** https 주소만 링크로 쓴다 (javascript: 등 막기) */
 export const safeUrl = (u: string) => (/^https:\/\/[^\s]+$/i.test(u.trim()) ? esc(u.trim()) : '');
 
