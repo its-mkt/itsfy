@@ -185,8 +185,9 @@ export default function PostPage({ post, names, onNames, update, onApprove, onBu
             onReview={() => update((p) => ({ ...p, status: 'review', nameCheck: checked(p) }))}
             onApprove={() => run('승인하는 중', () => onApprove({ ...post, nameCheck: checked(post) }))}
           />
+          {/* 사진이 없다는 주의 바로 아래에서 넣을 수 있게 점검과 복사 사이에 둔다 */}
+          <Fold summary="사진·링크 고치기" className="fold" defaultOpen={!post.images.length}><ImagesEditor post={post} disabled={!!busy} onImages={onImages} onChange={(v) => update((p) => ({ ...p, ...v }))} /></Fold>
           <ChannelTabs post={post} blocked={busy ? '글을 만드는 중입니다.' : errors ? `점검 오류 ${errors}개를 없애면 복사할 수 있습니다.` : !post.social ? 'SNS·카드 문구를 만들면 복사할 수 있습니다.' : ''} onPublished={published} />
-          <Fold summary="링크·이미지 고치기" className="fold"><ImagesEditor post={post} disabled={!!busy} onImages={onImages} onChange={(v) => update((p) => ({ ...p, ...v }))} /></Fold>
         </>
       )}
     </>

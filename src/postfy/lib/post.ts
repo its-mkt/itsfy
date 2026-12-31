@@ -1,9 +1,20 @@
 // 글 하나를 만들고 고치는 규칙 (화면 상태와 상관없는 순수 함수)
-import { type MainContent, type Post, type PostFacts, type ReadyType, type SocialContent, ESTIMATE_URL, POST_TYPES, factsForWriting, hashOf, productOf } from '../../../shared/post';
+import { type MainContent, type Post, type PostFacts, type PostImage, type ReadyType, type SocialContent, ESTIMATE_URL, POST_TYPES, factsForWriting, hashOf, productOf } from '../../../shared/post';
 
 export const now = () => new Date().toISOString();
 
-export function newPost(v: { type: ReadyType; sourceText: string; maskedCustomer: string | null; noCustomer: boolean; revealCustomer: boolean }): Post {
+const ALT: Record<PostImage['role'], string> = { thumb: '썸네일', product: '제품 사진', photo: '현장 사진' };
+/** 새 이미지의 기본 설명 */
+export const altFor = (product: string | null, role: PostImage['role'], list: PostImage[]) =>
+  `${product ?? ''} ${ALT[role]}${role === 'photo' ? ` ${list.filter((x) => x.role === 'photo').length + 1}` : ''}`.trim();
+const BARE_ALT = new RegExp(`^(${ALT.thumb}|${ALT.product}|${ALT.photo} \\d+)$`);
+const NUMBERED_ALT = new RegExp(`(?:^|\\s)${ALT.photo} \\d+$`);
+/** 제품 이름을 모를 때 저절로 붙인 설명인지 */
+const isBareAlt = (alt: string) => BARE_ALT.test(alt);
+/** 저절로 번호를 매긴 현장 사진 설명인지 */
+export const isNumberedAlt = (alt: string) => NUMBERED_ALT.test(alt);
+
+export function newPost(v: { type: ReadyType; sourceText: string; maskedCustomer: string | null; noCustomer: boolean; revealCustomer: boolean } & Partial<Pick<Post, 'images' | 'links'>>): Post {
   const at = now();
   return {
     id: crypto.randomUUID(), label: `${POST_TYPES[v.type].name} 새 글`, status: 'draft', facts: null, factsConfirmedAt: null, factsHash: null, main: null, social: null, mainHash: null, prevContent: null,
@@ -19,7 +30,11 @@ export const productLink = (product: string) => {
 
 export function withFacts(p: Post, facts: PostFacts): Post {
   const product = productOf(facts);
-  return { ...p, facts, status: 'facts', factsConfirmedAt: null, label: product ? `${POST_TYPES[p.type].name} · ${product}` : p.label, links: { ...p.links, product: productLink(product) } };
+  // 새 글에서 직접 넣은 제품 링크는 두고, 비었거나 저절로 넣은 것만 바꾼다
+  const auto = !p.links.product || p.links.product === productLink(productOf(p.facts) ?? '');
+  // 사진을 먼저 넣은 글은 제품 이름을 모른 채 설명을 붙였다 → 이제 이름을 넣는다
+  const images = product ? p.images.map((x) => (isBareAlt(x.alt) ? { ...x, alt: `${product} ${x.alt}` } : x)) : p.images;
+  return { ...p, facts, images, status: 'facts', factsConfirmedAt: null, label: product ? `${POST_TYPES[p.type].name} · ${product}` : p.label, links: { ...p.links, product: auto ? productLink(product) : p.links.product } };
 }
 
 export const withMain = (p: Post, main: MainContent): Post => ({

@@ -124,13 +124,20 @@ export const TITLE_MAX = 60;
 export const CARD_LINE_MAX = 28;
 export const CARD_LINES_MAX = 5;
 
-const httpsOk = (u: string) => {
+export const httpsOk = (u: string) => {
   try {
     return new URL(u).protocol === 'https:' && !/\s/.test(u);
   } catch {
     return false;
   }
 };
+
+/** 공개되는 주소들 — 폴더·파일 이름에 든 이름도 찾게 글자로 풀어 둔다. 주소 칸을 늘리면 여기에 더한다 (새 글 화면과 C01 이 같이 쓴다) */
+export const addressPieces = (p: Pick<Post, 'images' | 'links'>): Piece[] => [
+  ...p.images.map((i) => ({ where: '이미지 주소', text: safeDecode(i.url) })),
+  { where: '제품 링크', text: safeDecode(p.links.product) },
+  { where: '견적문의 링크', text: safeDecode(p.links.estimate) },
+];
 
 export interface CheckContext {
   /** 글에 있으면 안 되는 이름 — 고객사 실명과 함께 가릴 이름 (화면 메모리에만 있다) */
@@ -149,7 +156,7 @@ export function checkPost(p: Post, { names }: CheckContext): Finding[] {
 
   // C01 실명 (「실명 공개」면 화면이 함께 가릴 이름만 넘긴다)
   {
-    const extra: Piece[] = [...p.images.flatMap((i) => [{ where: '이미지 설명', text: i.alt }, { where: '이미지 주소', text: safeDecode(i.url) }]), { where: '글 이름', text: p.label }, { where: '제품 링크', text: safeDecode(p.links.product) }, { where: '견적문의 링크', text: safeDecode(p.links.estimate) }];
+    const extra: Piece[] = [...p.images.map((i) => ({ where: '이미지 설명', text: i.alt })), { where: '글 이름', text: p.label }, ...addressPieces(p)];
     // 저장·전송되는 것은 모두 본다 — 사실 확인 칸, 게시 주소, 되돌리기용 직전 글
     for (const f of p.facts?.facts ?? []) extra.push({ where: `사실 「${f.label}」`, text: `${f.label} ${f.value ?? ''}` });
     for (const s of p.facts?.specs ?? []) extra.push({ where: `사양 「${s.label || s.group}」`, text: `${s.group} ${s.label} ${s.value}` });
