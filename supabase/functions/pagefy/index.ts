@@ -1,4 +1,4 @@
-// Pagefy API (Supabase Edge Function, Deno) — its.itket.com/pagefy 화면이 부르는 서버
+// Pagefy API (Supabase Edge Function, Deno) — its.itket.com/itsfy/pagefy 화면이 부르는 서버
 // - 로그인: 광고 인사이트(ad-insight) 계정을 그대로 쓴다. 승인 여부는 광고 인사이트 수집기 웹앱의 whoami 로 확인
 // - Claude API 키: Supabase 함수 비밀값 ANTHROPIC_API_KEY (코드·저장소에 없음)
 // - 무료 플랜 150초 제한 → 생성은 계획(/plan)과 섹션별(/section)로 나눠 부른다. 한 번에 140초가 넘으면 끊고 알린다
@@ -47,7 +47,7 @@ const denoDial: Dial = async (hostname, port) => {
 };
 /** 규칙 사본 (저장소 main) — 2026-11-25 detail_to_markup.md → pagefy.md 로 이름 바꿈. main 에 아직 옛 이름만 있으면 옛 이름으로 읽는다 */
 const RULES_PATHS = ['rules/pagefy.md', 'rules/detail_to_markup.md'];
-const RULES_URL = (p: string) => `https://raw.githubusercontent.com/its-mkt/pagefy/main/${p}`;
+const RULES_URL = (p: string) => `https://raw.githubusercontent.com/its-mkt/itsfy/main/${p}`;
 
 // 2026-11-30 부터 규칙은 세 파일 — 공통 pagefy.md + 판매처 파일(pagefy-godo.md / pagefy-openmarket.md). 보낼 때 rulesFor 로 끼워 붙인다
 let rulesCache: { text: string; parts: Partial<Record<RulePlatform, string>>; at: number; updatedAt: string | null } | null = null;
@@ -79,7 +79,7 @@ function loadRules() {
 async function fetchRules() {
   // 마지막 커밋 시각 (규칙을 언제 반영했는지 화면에 표시) — rules 폴더 전체 기준 (세 파일 중 가장 최근).
   // 공통·판매처 파일과 같이 출발시킨다 (차례로 읽으면 GitHub 왕복 3번이 쌓여 첫 요청이 느려짐, 2026-12-01)
-  const commitAt = fetch(`https://api.github.com/repos/its-mkt/pagefy/commits?path=rules&per_page=1`, { headers: { 'User-Agent': 'pagefy' }, signal: AbortSignal.timeout(5_000) })
+  const commitAt = fetch(`https://api.github.com/repos/its-mkt/itsfy/commits?path=rules&per_page=1`, { headers: { 'User-Agent': 'pagefy' }, signal: AbortSignal.timeout(5_000) })
     .then(async (c) => ((await c.json()) as { commit?: { committer?: { date?: string } } }[])[0]?.commit?.committer?.date ?? null)
     .catch(() => null); // 시각을 못 읽어도 규칙은 쓴다
   const partsP = loadParts();
@@ -184,7 +184,7 @@ Deno.serve(async (req) => {
       model: MODEL,
       effort: EFFORT,
       planEffort: PLAN_RUN.effort,
-      rules: await loadRules().then((r) => ({ source: `GitHub its-mkt/pagefy rules/pagefy.md + ${Object.keys(r.parts).length ? Object.values(RULE_FILES).join(' · ') : '(플랫폼 파일 없음)'}`, updatedAt: r.updatedAt, fallback: false })).catch(() => ({ source: '(규칙 읽기 실패)', updatedAt: null, fallback: true })),
+      rules: await loadRules().then((r) => ({ source: `GitHub its-mkt/itsfy rules/pagefy.md + ${Object.keys(r.parts).length ? Object.values(RULE_FILES).join(' · ') : '(플랫폼 파일 없음)'}`, updatedAt: r.updatedAt, fallback: false })).catch(() => ({ source: '(규칙 읽기 실패)', updatedAt: null, fallback: true })),
       role,
       upload: !!ftpCfg(),
       godo: !!godoCfg(),

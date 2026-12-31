@@ -7,7 +7,7 @@
 
 | 무엇 | 어디 | 누가 고치나 |
 |---|---|---|
-| 화면 | GitHub `its-mkt/pagefy` → Pages (`main` push 하면 1~2분 뒤 반영) | 담당자 |
+| 화면 | GitHub `its-mkt/itsfy` → Pages (`main` push 하면 1~2분 뒤 반영) | 담당자 |
 | 생성 서버 | Supabase 프로젝트 `ad-insight DB`(tqxljgmygvanysqnhiar) 함수 `pagefy` | 담당자 |
 | 마크업 규칙 원본 | `\\192.168.1.254\마케팅팀\A_상세페이지\` 공통 `pagefy.md` · 고도몰 `pagefy-godo.md` · 오픈마켓 `pagefy-openmarket.md` (2026-11-30 나눔) | 담당자·부담당자 |
 | 로그인·권한 | 광고 인사이트 계정 (역할 admin·manager·member 만 생성 가능, admin 은 「관리」 화면도) | 광고 인사이트 관리자 |

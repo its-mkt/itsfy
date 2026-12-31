@@ -1,4 +1,4 @@
-// 생성 API 호출. 배포(its.itket.com/pagefy)는 Supabase 함수, 개발(yarn dev)은 로컬 서버(/api)
+// 생성 API 호출. 배포(its.itket.com/itsfy)는 Supabase 함수, 개발(yarn dev)은 로컬 서버(/api)
 import { normMarket } from '../../shared/markets';
 import { boardYear, pickBoard } from '../../shared/types';
 import type { Channel, GodoGoods, HealthInfo, PlanRequest, ReviewRequest, SectionRequest, StreamEvent } from '../../shared/types';

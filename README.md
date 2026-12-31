@@ -12,12 +12,12 @@
 | Postfy | `/itsfy/postfy/` | `list/` 글 목록 · `post/?id=…` 글 · `help/` |
 
 - `/itsfy/` 와 옛 메뉴 주소(`#jobs` 등)는 새 주소로 넘어간다. 개발 서버는 앞 경로 없이 `localhost:4000/pagefy/` · `/postfy/`.
-- 앞 경로 `/itsfy/` 는 **저장소 이름**에서 나온다 (배포가 저장소 이름을 받아 빌드 — `deploy.yml` `PAGES_BASE`). 저장소는 아직 `its-mkt/pagefy` 라, 이름을 바꾸기 전에 배포하면 `/pagefy/pagefy/` 가 된다.
-- 저장소 이름을 바꾸는 순서: ① `docs/old-path/index.html` 을 포털 저장소(`its-mkt.github.io`)의 `pagefy/index.html` 로 먼저 배포 → ② 저장소 이름을 `itsfy` 로 → ③ 화면 다시 배포(Actions 의 Run workflow) → ④ 포털 `links.js` 의 Pagefy 주소를 `/itsfy/pagefy/` 로. 함수가 읽는 규칙 주소(`its-mkt/pagefy`)는 GitHub 가 새 이름으로 이어 준다.
+- 앞 경로 `/itsfy/` 는 **저장소 이름**에서 나온다 (배포가 저장소 이름을 받아 빌드 — `deploy.yml` `PAGES_BASE`). 저장소 이름을 바꾸면 주소가 바뀌므로 바꾸지 않는다.
+- 2026-12-31 저장소 이름을 `its-mkt/pagefy` → `its-mkt/itsfy` 로 바꿨다. 옛 주소 `/pagefy/…` 는 포털 저장소(`its-mkt.github.io`)의 `pagefy/go.js` 가 `/itsfy/…` 같은 화면으로 넘긴다. `its-mkt/pagefy` 라는 저장소를 새로 만들지 않는다 (넘김이 끊긴다).
 
 ## Pagefy — 통이미지 디자인 → HTML 마크업
 
-**https://its.itket.com/pagefy/** (저장소 이름을 바꾸면 `/itsfy/pagefy/`) · 저장소 `its-mkt/pagefy` · 폴더 `C:\0.Project\pagefy`
+**https://its.itket.com/itsfy/pagefy/** · **https://its.itket.com/itsfy/postfy/** · 저장소 `its-mkt/itsfy` · 폴더 `C:\0.Project\pagefy`
 
 PSD를 올리면 마케팅팀 규칙(`\\192.168.1.254\마케팅팀\A_상세페이지\` 의 공통 `pagefy.md` + 판매처별 `pagefy-godo.md` · `pagefy-openmarket.md`)대로
 Claude가 상세페이지 HTML을 만들어 주는 웹 서비스.
@@ -27,7 +27,7 @@ React + TypeScript + SCSS + Vite (yarn) / 생성 서버: Supabase Edge Function(
 ## 구성
 
 ```
-브라우저 (its.itket.com/pagefy, GitHub Pages)
+브라우저 (its.itket.com/itsfy, GitHub Pages)
   ├─ PSD 읽기·합성·이미지 자르기·위치 대조 — 전부 브라우저(워커) 안. PSD 파일은 서버로 안 감
   ├─ 로그인: 광고 인사이트 계정 (같은 Supabase, 승인된 계정만)
   └─ 생성 요청 → Supabase 함수 pagefy (Claude API 키는 함수 비밀값에만)
